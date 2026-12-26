@@ -29,14 +29,14 @@ const PAGES = {
   overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], ideeen: ['Ideeën', 'lightbulb', ideeen], projecten: ['Projecten', 'kanban', projecten], taken: ['Taken', 'check-square', taken], voorbeelden: ['Voorbeelden', 'image', voorbeelden],
   _1: null,
   streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], agenda: ['Agenda', 'calendar-blank', agenda],
-  mail: ['Mail', 'envelope', mailPage],
+  alerts: ['Alerts', 'monitor-play', alertsPage], mail: ['Mail', 'envelope', mailPage],
   _2: null,
   documenten: ['Documenten', 'folder', documenten], plank: ['Plank', 'archive', plank], nexkern: ['Nexkern', 'briefcase', nexkern], geld: ['Geld', 'wallet', geld],
   _3: 'end',
   instellingen: ['Instellingen', 'gear-six', instellingen],
 };
 const DOCK = PHONE ? ['overzicht', 'streams', 'agenda', 'taken', 'ideeen', 'talk'] : ['overzicht', '|', 'streams', 'agenda', 'taken', 'voorbeelden', 'youtube', 'ideeen', 'documenten', '|', 'talk', 'now', 'shield'], DOCK_MAX = PHONE ? 6 : 12;
-const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
+const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], alerts: [0, 'c-red'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
 
 /* ---------- raamwerk ---------- */
 /** Taken van Nexkern en taken uit je mail zijn niet voor kijkers. */
@@ -61,7 +61,7 @@ function buildChrome() {
 /** Alle pagina's op de iPhone, omdat daar geen zijbalk past. */
 function moreMenu() {
   const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t));
-  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', voorbeelden: 'purple', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', nexkern: 'kern', projecten: 'teal', geld: 'green', plank: 'orange' }[id] || 'black', p[0], () => go(id))).map((b) => { if (toJudge().length && b.textContent === 'Voorbeelden') b.firstChild.append(h('span.n', {}, toJudge().length)); return b; }),
+  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', voorbeelden: 'purple', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', alerts: 'red', nexkern: 'kern', projecten: 'teal', geld: 'green', plank: 'orange' }[id] || 'black', p[0], () => go(id))).map((b) => { if (toJudge().length && b.textContent === 'Voorbeelden') b.firstChild.append(h('span.n', {}, toJudge().length)); return b; }),
     it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)), it('pencil-simple', 'black', 'Dock vullen', editDock))));
 }
 /* ---------- dock zelf vullen ---------- */
@@ -858,6 +858,23 @@ function linkClaude() {
   sheet({ title: 'Claude koppelen', value: { key: '' }, fields: [{ key: 'key', label: 'Token', kind: 'password', ph: 'sk-ant-oat01-…' }],
     extra: h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.dim', {}, 'Eénmalig, ongeveer een minuut. Het makkelijkst op je pc.'), step(1, h('button.pill.sm', { onclick: () => web('https://claude.ai/code/routines') }, 'Open je taken bij Claude', icon('arrow-up-right'))), step(2, 'Open ', B('Wens uit de Fabiannn Hub'), ' en kies in het menu naast de naam ', B('Edit'), '.'), step(3, 'Klik bij Trigger op het plusje en kies ', B('API'), '.'), step(4, 'Klik op ', B('Generate token'), ', kopieer de token, plak hem hierboven en klik op Opslaan. Je ziet hem maar één keer.'), h('div.dim', { style: 'font-size:.8rem' }, 'Deel de token met niemand, ook niet in een chat. Met deze token kan de hub alleen deze ene taak starten.')),
     save: async (v) => { try { await hub.wens({ op: 'link', key: v.key.trim() }); toast('Claude is gekoppeld'); if (page === 'instellingen') render(undefined, false); askBar.focus(); } catch (e) { toast(plain(e)); linkClaude(); } } });
+}
+/* ---------- Sound Alerts ---------- */
+const FEED = 'https://dashboard.soundalerts.com/popout';
+/** De Activity Feed van Sound Alerts. Zij hebben geen koppeling voor apps, wel dit losse venster, dus dat staat er in zijn geheel. */
+function alertsPage() {
+  if (PHONE) return { body: h('div.card.pop', { style: 'display:flex;flex-direction:column;align-items:center;gap:1rem;text-align:center;padding:2.2rem 1.4rem' }, h('span.ic.c-red', { style: 'width:4rem;height:4rem;font-size:1.9rem' }, icon('monitor-play')), h('b', { style: 'font-size:1.15rem' }, 'Video shares goedkeuren'), h('div.dim', { style: 'line-height:1.5;max-width:20rem' }, 'Je lijst van Sound Alerts opent boven op de hub. Log daar in met Twitch. Klaar? Tik linksboven om terug te gaan.'), h('button.pill.w', { onclick: () => web(FEED) }, 'Open Sound Alerts', icon('arrow-up-right'))) };
+  const wait = h('div.empty', {}, icon('monitor-play'), h('div', {}, 'Sound Alerts laden')), box = h('div.board', {}, wait), where = h('span.dim.cut', { style: 'font-size:.78rem' }); let v = null, dead = false;
+  const bad = () => { v?.classList.remove('in'); wait.hidden = false; wait.replaceChildren(icon('warning'), h('b', {}, 'Sound Alerts laadt niet'), h('div', {}, 'Kijk of je internet hebt en probeer het opnieuw.'), h('button.pill.w', { style: 'margin-top:.8rem', onclick: load }, 'Opnieuw')); };
+  async function load() {
+    const src = await hub.alerts.home(); if (dead) return; v?.remove(); wait.hidden = false; wait.replaceChildren(icon('monitor-play'), h('div', {}, 'Sound Alerts laden'));
+    const w = (v = document.createElement('webview')); w.partition = 'persist:soundalerts'; w.setAttribute('allowpopups', ''); w.src = src;
+    const site = () => { try { where.textContent = new URL(w.getURL()).host; } catch { /* nog niet klaar */ } };
+    w.addEventListener('did-navigate', site); w.addEventListener('dom-ready', () => { if (w !== v) return; site(); wait.hidden = true; w.classList.add('in'); });
+    w.addEventListener('did-fail-load', (e) => { if (w === v && e.isMainFrame && e.errorCode !== -3) bad(); }); w.addEventListener('render-process-gone', () => w === v && bad()); box.append(w);
+  }
+  load(); cleanup = () => { dead = true; };
+  return { tools: [h('button.pill', { onclick: load, title: 'Opnieuw laden' }, icon('arrow-clockwise'), 'Ververs')], body: [h('div.row.boardbar', {}, icon('link'), where, h('span.grow'), h('button.pill.sm', { onclick: () => web(FEED) }, 'Open in browser', icon('arrow-up-right')), h('button.pill.sm', { onclick: () => hub.alerts.forget().then(() => { toast('Uitgelogd bij Sound Alerts in de hub'); load(); }) }, 'Uitloggen')), box] };
 }
 /* ---------- voorbeelden ---------- */
 const last = (p) => p.versions.at(-1), taskFor = (p) => S.tasks.find((t) => t.id === p.task), hidP = (p) => !p.versions?.length || hid(taskFor(p));
