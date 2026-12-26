@@ -237,3 +237,8 @@ html.dark[data-kleur=nexkern]{--panel:rgba(10,20,23,.93);--panel-solid:#0f1b1e;-
 .ask textarea{flex:1;min-width:0;resize:none;line-height:1.35;padding:.4rem .6rem;height:2rem;overflow-y:auto;scrollbar-width:none;user-select:text;font-weight:520}.ask textarea::placeholder{color:var(--dim);opacity:1}
 .am,.as{flex:none;width:2rem;height:2rem;border-radius:50%;display:grid;place-items:center;font-size:1.05rem;transition:.25s var(--out)}.am:hover{background:rgba(255,255,255,.15)}.am.on{background:#ff3b5c;color:#fff;animation:pulse 1.4s infinite}.am[hidden]{display:none}.as{background:#a97bff;color:#fff;display:none}.full .as{display:grid;animation:popn .3s var(--spring)}.full .old{display:none}.ask.busy .as{opacity:.5;pointer-events:none}
 .ask textarea:focus,.ask textarea:focus-visible{outline:none}.lside{width:23rem}.look footer .pill{padding:0 .95rem}.look footer .rb{flex:none}
+
+/* inspreken: de knop ademt mee met je stem */
+.am.on,.mic.on{animation:none;box-shadow:0 0 0 calc(var(--lvl,0)*.55rem + .12rem) rgba(255,59,92,.35);transition:box-shadow .12s linear,background .25s}.am.wacht,.mic.wacht{color:transparent}.am.wacht{position:relative}.am.wacht:after,.mic.wacht:after{content:'';position:absolute;inset:.45rem;border-radius:50%;border:.15rem solid #a97bff;border-right-color:transparent;animation:draai .8s linear infinite}@keyframes draai{to{rotate:1turn}}
+.saybox.klein textarea{padding-right:3.4rem}.saybox.klein .mic{width:2.2rem;height:2.2rem;font-size:1.05rem;right:.55rem;bottom:.6rem}
+.say{min-height:12.5rem}

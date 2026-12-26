@@ -1,3 +1,4 @@
+import { heard } from './ears.js';
 import P from './icons.js';
 const NS = 'http://www.w3.org/2000/svg';
 export const $ = (s, r = document) => r.querySelector(s);
@@ -153,11 +154,11 @@ export function sheet({ title, fields, value, save, remove, extra, after }) {
     }
     const inp = h(f.kind === 'area' ? 'textarea.in' : 'input.in', { type: f.kind === 'area' ? null : f.kind || 'text', placeholder: f.ph || '', id: 'f-' + f.key, oninput: (e) => { v[f.key] = e.target.value; } });
     inp.value = v[f.key] ?? '';
-    add(f, h('div.f', {}, h('label', { for: 'f-' + f.key }, f.label), inp));
+    add(f, h('div.f', {}, h('label', { for: 'f-' + f.key }, f.label), f.mic ? h('div.saybox.klein', {}, inp, f.mic(inp, () => { v[f.key] = inp.value; })) : inp));
   }
   check();
   if (extra && !after) body.append(extra);
-  const ok = () => { const need = fields[0]; if (!String(v[need.key] || '').trim()) { toast(`${need.label} is nog leeg`); $('#f-' + need.key)?.focus(); return; } closeLayer(); save(v); };
+  const ok = async () => { await heard(); if (!el.isConnected) return; const need = fields[0]; if (!String(v[need.key] || '').trim()) { toast(`${need.label} is nog leeg`); $('#f-' + need.key)?.focus(); return; } closeLayer(); save(v); };
   const el = h('div.sheet', { role: 'dialog', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.target.tagName === 'INPUT')) { e.preventDefault(); ok(); } } },
     h('header', {}, title, h('button.rb', { onclick: closeLayer, 'aria-label': 'Sluiten' }, icon('x'))), body,
     h('footer', {}, h('button.pill.w', { onclick: ok }, 'Opslaan'), h('button.pill', { onclick: closeLayer }, 'Annuleren'), h('span.grow'), remove && h('button.pill.danger', { onclick: () => { closeLayer(); remove(); }, 'aria-label': 'Verwijderen' }, icon('trash'))));

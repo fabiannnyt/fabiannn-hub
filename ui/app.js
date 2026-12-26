@@ -1,5 +1,6 @@
 import { $, h, svg, icon, nf, short, uid, pad, iso, dateNL, ago, countUp, big, type, lineChart, donut, toast, layer, closeLayer, sheet, segment, empty, reduced, motion } from './core.js';
 import { ChatCounter } from './chat.js';
+import { canHear, hear, heard, hush } from './ears.js';
 import { CATS, shiftMonth, monthOf, sums, series as months, byCat, cents, readBank } from './geld.js';
 import { mile, nextMile } from './miles.js';
 import { occurs, daysOf, weekdayOf, shiftDay } from './when.js';
@@ -188,11 +189,11 @@ function nextEvent(type) {
 function dayName(s) { const d = Math.round((new Date(s + 'T00:00') - new Date(TODAY() + 'T00:00')) / 864e5); return d === 0 ? 'vandaag' : d === 1 ? 'morgen' : d < 7 ? new Date(s + 'T00:00').toLocaleDateString('nl-NL', { weekday: 'long' }) : dateNL(s + 'T00:00'); }
 
 /* ---------- bewerken ---------- */
-const DICT = PHONE ? 'Tip: tik op het microfoontje op je toetsenbord om in te spreken.' : 'Tip: druk op Windows + H om in te spreken.';
+const DICT = PHONE ? 'Tip: tik op het microfoontje op je toetsenbord om in te spreken.' : 'Typ het of klik op de microfoon.';
 function editIdea(i, stage = 'idee') {
   const isNew = !i;
   sheet({ title: isNew ? 'Nieuw idee' : 'Idee', value: i || { title: '', type: 'youtube', stage, note: '', date: '' },
-    fields: [{ key: 'title', label: 'Titel', ph: 'Waar gaat het over?' }, { key: 'type', label: 'Voor', kind: 'opts', options: Object.entries(TYPES).map(([k, v]) => [k, v[0]]) }, { key: 'stage', label: 'Fase', kind: 'opts', options: STAGES.map((s) => [s[0], s[1]]) }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }, { key: 'date', label: 'Streefdatum', kind: 'date' }],
+    fields: [{ key: 'title', label: 'Titel', ph: 'Waar gaat het over?' }, { key: 'type', label: 'Voor', kind: 'opts', options: Object.entries(TYPES).map(([k, v]) => [k, v[0]]) }, { key: 'stage', label: 'Fase', kind: 'opts', options: STAGES.map((s) => [s[0], s[1]]) }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT, mic: canHear && micFor }, { key: 'date', label: 'Streefdatum', kind: 'date' }],
     save: (v) => { if (isNew) S.ideas.unshift({ id: uid(), ...v }); else { v.tag = ''; put('ideas', i.id, v); } save('ideas'); toast(isNew ? 'Idee toegevoegd' : 'Opgeslagen'); refresh('ideeen', 'overzicht'); },
     remove: isNew ? null : () => drop('ideas', i, 'Idee', 'ideeen') });
 }
@@ -210,7 +211,7 @@ function editTask(t, area = 'content') {
   const later = [['Morgen', shiftDay(now, 1)], ['Overmorgen', shiftDay(now, 2)], ['Maandag', mon]].filter((x, i, l) => l.findIndex((y) => y[1] === x[1]) === i && x[1] !== t?.due);
   const extra = !isNew && !t.done && h('div.f', {}, h('label', {}, 'Doorschuiven naar'), h('div.opts', {}, later.map(([l, day]) => h('button', { onclick: () => { closeLayer(); shiftTask(S.tasks.find((x) => x.id === t.id) || t, day); } }, l))));
   const shows = isNew ? [] : previewsOf(t.id), more = (extra || shows.length > 0) && h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, extra, shows.length > 0 && h('div.f', {}, h('label', {}, 'Voorbeelden'), h('div', {}, shows.map((p) => previewLine(p)))));
-  sheet({ title: isNew ? 'Nieuwe taak' : 'Taak', value: t || { title: '', area, due: '', note: '' }, extra: more, after: 'due', fields: [{ key: 'title', label: 'Taak', ph: 'Wat moet er gebeuren?' }, { key: 'area', label: 'Bij', kind: 'opts', options: [['content', 'Content'], ['nexkern', 'Nexkern']] }, { key: 'due', label: 'Deadline', kind: 'date' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }],
+  sheet({ title: isNew ? 'Nieuwe taak' : 'Taak', value: t || { title: '', area, due: '', note: '' }, extra: more, after: 'due', fields: [{ key: 'title', label: 'Taak', ph: 'Wat moet er gebeuren?' }, { key: 'area', label: 'Bij', kind: 'opts', options: [['content', 'Content'], ['nexkern', 'Nexkern']] }, { key: 'due', label: 'Deadline', kind: 'date' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT, mic: canHear && micFor }],
     save: (v) => { if (isNew) S.tasks.unshift({ id: uid(), done: false, ...v }); else put('tasks', t.id, v); save('tasks'); refresh('taken', 'overzicht', 'nexkern', 'agenda', 'vandaag'); }, remove: isNew ? null : () => drop('tasks', t, 'Taak', 'taken', 'nexkern', 'agenda', 'vandaag') });
 }
 function editProject(p, group = 'content') {
@@ -768,7 +769,7 @@ function editLead(lead) {
     h('div.f', {}, h('label', {}, 'Contactmomenten'), kinds, h('div.row', { style: 'margin-top:.5rem' }, text, h('button.pill', { onclick: add }, 'Zet erbij')), list));
   const packs = S.nexkern.packages || [];
   sheet({ title: isNew ? 'Nieuwe lead' : lead.name, value: { name: '', stage: 'nieuw', person: '', phone: '', email: '', site: '', source: '', pack: '', monthly: '', once: '', next: '', nextDate: '', note: '', ...(lead ? { ...lead, person: lead.person || lead.contact || '' } : {}) },
-    fields: [{ key: 'name', label: 'Bedrijf' }, { key: 'stage', label: 'Fase', kind: 'opts', options: LEADS.map((l) => [l[0], l[1]]) }, { key: 'next', label: 'Volgende actie', ph: 'Bijvoorbeeld: bellen over de offerte' }, { key: 'nextDate', label: 'Wanneer', kind: 'date' }, { key: 'person', label: 'Contactpersoon' }, { key: 'phone', label: 'Telefoon', kind: 'tel' }, { key: 'email', label: 'E-mail', kind: 'email' }, { key: 'site', label: 'Website' }, { key: 'pack', label: 'Pakket', kind: 'opts', options: [...packs.map((p) => [p.name, p.name]), ['maatwerk', 'Maatwerk']] }, { key: 'monthly', label: 'Per maand in euro', ph: 'Leeg laten: prijs van het pakket' }, { key: 'once', label: 'Eenmalig in euro' }, { key: 'source', label: 'Hoe binnengekomen', ph: 'Bijvoorbeeld: via via, LinkedIn, website' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }], extra,
+    fields: [{ key: 'name', label: 'Bedrijf' }, { key: 'stage', label: 'Fase', kind: 'opts', options: LEADS.map((l) => [l[0], l[1]]) }, { key: 'next', label: 'Volgende actie', ph: 'Bijvoorbeeld: bellen over de offerte' }, { key: 'nextDate', label: 'Wanneer', kind: 'date' }, { key: 'person', label: 'Contactpersoon' }, { key: 'phone', label: 'Telefoon', kind: 'tel' }, { key: 'email', label: 'E-mail', kind: 'email' }, { key: 'site', label: 'Website' }, { key: 'pack', label: 'Pakket', kind: 'opts', options: [...packs.map((p) => [p.name, p.name]), ['maatwerk', 'Maatwerk']] }, { key: 'monthly', label: 'Per maand in euro', ph: 'Leeg laten: prijs van het pakket' }, { key: 'once', label: 'Eenmalig in euro' }, { key: 'source', label: 'Hoe binnengekomen', ph: 'Bijvoorbeeld: via via, LinkedIn, website' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT, mic: canHear && micFor }], extra,
     save: (v) => {
       if (text.value.trim()) add(); delete v.contact; const p = packs.find((x) => x.name === v.pack); if (!String(v.monthly).trim() && p) v.monthly = String(num(p.price));
       v.log = log; if (!lead || lead.stage !== v.stage) v.moved = TODAY(); const at = S.nexkern.leads.find((l) => l.id === lead?.id); if (at) { delete at.contact; Object.assign(at, v); } else S.nexkern.leads.unshift({ ...v, id: lead?.id || uid(), created: TODAY() });
@@ -814,18 +815,14 @@ function company() {
 const plain = (e) => String(e?.message || e).replace(/^.*Error: /, '');
 /** Vaste balk bovenaan. Blijft staan als je van pagina wisselt, dus je tekst ook. */
 const askBar = (() => {
-  const box = h('textarea', { rows: 1, 'aria-label': 'Praat met Claude', placeholder: 'Praat met Claude', enterkeyhint: 'send', oninput: () => grow() }), Mic = PHONE && (globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition); let ears = null, busy = false;
+  const box = h('textarea', { rows: 1, 'aria-label': 'Praat met Claude', placeholder: 'Praat met Claude', enterkeyhint: 'send', oninput: () => grow() }); let busy = false;
   const mic = h('button.am', { 'aria-label': 'Inspreken voor Claude', title: 'Inspreken', onclick: () => speak() }, icon('microphone')), send = h('button.as', { 'aria-label': 'Stuur naar Claude', title: 'Versturen (Enter)', onclick: () => go_() }, icon('arrow-up')), old = h('button.am.old', { 'aria-label': 'Eerder gestuurd', title: 'Eerder gestuurd', onclick: (e) => menu(e, [h('div.sec', { style: 'padding:0 .6rem' }, 'Eerder gestuurd'), ...S.asks.slice(0, 5).map((a) => h('div', { style: 'padding:.5rem .6rem' }, h('div.sel', { style: 'font-weight:570;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden' }, a.text), h('div.dim', { style: 'font-size:.75rem' }, ago(a.at))))]) }, icon('clock'));
   const el = h('div.ask', { id: 'ask' }, h('div.ain', {}, icon('sparkle'), box, old, mic, send));
   function grow() { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 180) + 'px'; el.classList.toggle('full', !!box.value.trim()); }
-  function speak() {
-    box.focus(); if (!Mic) return toast(DICT.replace('Tip: d', 'D').replace('Tip: t', 'T')); if (ears) return ears.stop();
-    const start = box.value ? box.value.trimEnd() + ' ' : ''; ears = new Mic(); ears.lang = 'nl-NL'; ears.continuous = true; ears.interimResults = true;
-    ears.onresult = (e) => { box.value = start + [...e.results].map((r) => r[0].transcript).join(''); grow(); }; ears.onerror = (e) => { if (e.error !== 'aborted' && e.error !== 'no-speech') toast('Dat lukt hier niet. ' + DICT); }; ears.onend = () => { ears = null; mic.classList.remove('on'); };
-    try { ears.start(); mic.classList.add('on'); } catch { ears = null; }
-  }
+  const speak = () => { if (!canHear) { box.focus(); return toast(DICT.replace('Tip: t', 'T')); } box.focus(); hear(box, mic, grow); };
   async function go_() {
-    const text = box.value.trim(); if (!text || busy) return box.focus(); ears?.abort(); busy = true; el.classList.add('busy');
+    if (busy) return; if (mic.matches('.on,.wacht')) { el.classList.add('busy'); await heard(); el.classList.remove('busy'); }
+    const text = box.value.trim(); if (!text || busy) return box.focus(); busy = true; el.classList.add('busy');
     try { await hub.wens({ op: 'send', text }); S.asks = [{ id: uid(), text, at: Date.now() }, ...S.asks].slice(0, 30); save('asks'); box.value = ''; grow(); box.blur(); toast('Onderweg naar Claude. Het antwoord komt in je project.'); }
     catch (e) { const w = plain(e); if (/Koppel Claude/.test(w)) linkClaude(); else toast(/fetch|ERR_|Load failed/i.test(w) ? 'Geen internet. Je tekst staat er nog.' : w); } finally { busy = false; el.classList.remove('busy'); }
   }
@@ -834,29 +831,24 @@ const askBar = (() => {
 })();
 let talkTo = 'idee', talkType = 'youtube', talkArea = 'content', talkDraft = '';
 /** Eerste zin wordt de titel, de rest komt bij de notities. */
+const micFor = (box, changed) => { const b = h('button.mic', { type: 'button', 'aria-label': 'Inspreken', title: 'Inspreken', onclick: () => { box.focus(); hear(box, b, changed); } }, icon('microphone')); return b; };
 const splitIdea = (t) => { t = t.trim().replace(/\s+\n/g, '\n'); const m = /^(.{3,90}?[.!?])(?=\s|$)|^([^\n]{1,90})(?=\n|$)/.exec(t); let title = m ? m[0] : t.slice(0, 80).replace(/\s+\S*$/, ''); const note = t.slice(title.length).trim(); title = title.replace(/[.\s]+$/, '').trim() || t.slice(0, 80); return { title: title[0].toUpperCase() + title.slice(1), note }; };
 /** Snel een idee of taak typen of inspreken. */
 function talk() {
-  const box = h('textarea.in.say', { 'aria-label': 'Wat wil je kwijt?', placeholder: 'Zeg of typ het maar', oninput: () => (talkDraft = box.value) }), more = h('div'), foot = h('footer'); box.value = talkDraft; let ears = null;
+  const box = h('textarea.in.say', { 'aria-label': 'Wat wil je kwijt?', placeholder: 'Zeg of typ het maar', oninput: () => (talkDraft = box.value) }), more = h('div'), foot = h('footer'); box.value = talkDraft;
   const pills = (label, cur, opts, pick) => h('div.f', {}, h('label', {}, label), h('div.opts', {}, opts.map(([v, t]) => h('button', { class: v === cur ? 'on' : '', onclick: () => { pick(v); paint(); } }, t))));
-  const mic = PHONE && (globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition), dot = mic && h('button.mic', { 'aria-label': 'Inspreken', onclick: () => listen() }, icon('microphone')), tip = h('div.dim', { style: 'font-size:.8rem' }, DICT);
-  function listen() {
-    if (ears) return ears.stop();
-    const start = box.value ? box.value.trimEnd() + ' ' : ''; ears = new mic(); ears.lang = 'nl-NL'; ears.continuous = true; ears.interimResults = true;
-    ears.onresult = (e) => { box.value = start + [...e.results].map((r) => r[0].transcript).join(''); talkDraft = box.value; }; ears.onerror = (e) => { if (e.error !== 'aborted' && e.error !== 'no-speech') { tip.textContent = 'Dat lukt hier niet. ' + DICT; dot.remove(); } }; ears.onend = () => { ears = null; dot.classList.remove('on'); };
-    try { ears.start(); dot.classList.add('on'); } catch { ears = null; }
-  }
-  const done = (text, undo) => { ears?.abort(); talkDraft = ''; closeLayer(); toast(text, undo && { label: 'Ongedaan maken', run: undo }); };
-  const ok = () => {
-    const t = box.value.trim(); if (!t) { box.focus(); return toast('Zeg of typ eerst iets'); } const id = uid();
+  const dot = canHear && micFor(box, () => (talkDraft = box.value)), tip = h('div.dim', { style: 'font-size:.8rem' }, DICT);
+  const done = (text, undo) => { talkDraft = ''; closeLayer(); toast(text, undo && { label: 'Ongedaan maken', run: undo }); };
+  const ok = async () => {
+    await heard(); if (!box.isConnected) return; const t = box.value.trim(); if (!t) { box.focus(); return toast('Zeg of typ eerst iets'); } const id = uid();
     const { title, note } = splitIdea(t), coll = talkTo === 'idee' ? 'ideas' : 'tasks', re = () => { save(coll); refresh('ideeen', 'taken', 'overzicht', 'nexkern', 'agenda', 'vandaag'); };
     S[coll].unshift(talkTo === 'idee' ? { id, title, type: talkType, stage: 'idee', note, date: '' } : { id, title, area: talkArea, due: '', note, done: false }); re(); done(talkTo === 'idee' ? 'Je idee staat op het bord' : 'Je taak staat erop', () => { S[coll] = S[coll].filter((x) => x.id !== id); re(); });
   };
   const paint = () => {
     more.replaceChildren(...(talkTo === 'idee' ? [pills('Voor', talkType, Object.entries(TYPES).map(([k, v]) => [k, v[0]]), (v) => (talkType = v))] : [set.streamMode ? h('div') : pills('Bij', talkArea, [['content', 'Content'], ['nexkern', 'Nexkern']], (v) => (talkArea = v))]));
-    foot.replaceChildren(h('button.pill.w', { onclick: ok }, icon('check'), talkTo === 'idee' ? 'Bewaar idee' : 'Bewaar taak'), h('button.pill', { onclick: () => { ears?.abort(); closeLayer(); } }, 'Annuleren'));
+    foot.replaceChildren(h('button.pill.w', { onclick: ok }, icon('check'), talkTo === 'idee' ? 'Bewaar idee' : 'Bewaar taak'), h('button.pill', { onclick: () => { hush(true); closeLayer(); } }, 'Annuleren'));
   };
-  layer(h('div.sheet.talk', { role: 'dialog', 'aria-label': 'Vertel het maar', onkeydown: (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); ok(); } } }, h('header', {}, 'Vertel het maar', h('button.rb', { 'aria-label': 'Sluiten', onclick: () => { ears?.abort(); closeLayer(); } }, icon('x'))),
+  layer(h('div.sheet.talk', { role: 'dialog', 'aria-label': 'Vertel het maar', onkeydown: (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); ok(); } } }, h('header', {}, 'Vertel het maar', h('button.rb', { 'aria-label': 'Sluiten', onclick: () => { hush(true); closeLayer(); } }, icon('x'))),
     h('div.body', {}, segment([['idee', 'Idee'], ['taak', 'Taak']], talkTo, (v) => { talkTo = v; paint(); box.focus(); }), h('div.saybox', {}, box, dot), tip, more), foot));
   paint(); box.focus();
 }
@@ -914,7 +906,7 @@ function openPreview(id) {
     } catch (e) { return /Koppel Claude/.test(e.message) ? 'los' : plain(e); }
   }
   async function judge(state) {
-    const v = ver(); if (!v) return closeLayer(); Object.assign(v, { state, comment: state === 'nee' ? draft.trim() : '', decidedAt: Date.now(), told: false }); no = false; save('previews'); re(); paint();
+    await heard(); const v = ver(); if (!v) return closeLayer(); Object.assign(v, { state, comment: state === 'nee' ? draft.trim() : '', decidedAt: Date.now(), told: false }); no = false; save('previews'); re(); paint();
     const r = await tell(), t = taskFor(get() || {}), name = state === 'ja' ? 'Goedgekeurd' : 'Afgekeurd';
     if (r !== true) return toast(r === 'los' ? `${name} en bewaard. Claude is nog niet gekoppeld.` : `${name} en bewaard. ${r}`, r === 'los' && { label: 'Koppelen', run: linkClaude });
     toast(state === 'ja' ? 'Goedgekeurd, Claude weet het' : 'Afgekeurd, Claude maakt een nieuwe versie', state === 'ja' && t && !t.done && { label: 'Taak afvinken', run: () => { put('tasks', t.id, { done: true }); save('tasks'); re(); } });
@@ -922,13 +914,13 @@ function openPreview(id) {
   function paint() {
     const p = get(), v = ver(); if (!v) return closeLayer(); const newest = last(p).id === vid, t = taskFor(p);
     const pick = h('select.in', { 'aria-label': 'Hoort bij taak', onchange: (e) => { get().task = e.target.value; save('previews'); re(); } }, h('option', { value: '' }, 'Geen taak'), S.tasks.filter((x) => !hid(x) && (!x.done || x.id === p.task)).map((x) => h('option', { value: x.id }, x.title))); pick.value = t ? p.task : '';
-    const box = h('textarea.in', { rows: 3, placeholder: 'Wat moet er anders? ' + DICT, 'aria-label': 'Opmerking voor Claude', oninput: () => (draft = box.value) }); box.value = draft;
+    const box = h('textarea.in', { rows: 3, placeholder: 'Wat moet er anders?', 'aria-label': 'Opmerking voor Claude', oninput: () => (draft = box.value) }); box.value = draft;
     side.replaceChildren(...[
       p.versions.length > 1 && h('div.f', {}, h('label', {}, 'Versie'), h('div.opts', {}, [...p.versions].reverse().map((x) => h('button', { class: x.id === vid ? 'on' : '', onclick: () => { vid = x.id; fi = 0; no = false; draft = ''; paint(); draw(); } }, x.id.slice(1))))),
       h('div.row', {}, judged(v, !newest), h('span.dim', { style: 'font-size:.78rem' }, ago(v.at))),
       v.note && h('div.f', {}, h('label', {}, 'Van Claude'), h('div.sel', { style: 'white-space:pre-wrap;line-height:1.5' }, v.note)),
       v.state === 'nee' && v.comment && h('div.f', {}, h('label', {}, 'Jouw opmerking'), h('div.sel', { style: 'white-space:pre-wrap;line-height:1.5' }, v.comment)),
-      no && h('div.f', {}, h('label', {}, 'Opmerking (mag leeg blijven)'), box),
+      no && h('div.f', {}, h('label', {}, 'Opmerking (mag leeg blijven)'), h('div.saybox.klein', {}, box, canHear && micFor(box, () => (draft = box.value)))),
       h('div.f', {}, h('label', {}, 'Hoort bij taak'), pick),
       v.state !== 'wacht' && newest && !v.told && h('div.card', {}, h('div.dim', { style: 'font-size:.82rem;margin-bottom:.6rem' }, 'Claude heeft dit oordeel nog niet binnen.'), h('button.pill.sm', { onclick: async (e) => { const b = e.currentTarget; b.disabled = true; const r = await tell(); b.disabled = false; if (r === 'los') linkClaude(); else toast(r === true ? 'Claude weet het' : r); } }, icon('sparkle'), 'Stuur naar Claude')),
     ].filter(Boolean));
