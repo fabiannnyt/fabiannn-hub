@@ -34,7 +34,8 @@ const PAGES = {
   _3: 'end',
   instellingen: ['Instellingen', 'gear-six', instellingen],
 };
-const DOCK = [['overzicht', 'door-open', 'home', 'Overzicht'], '|', ['streams', 'twitch-logo', 'c-purple', 'Twitch'], ['agenda', 'calendar-blank', 'c-white', 'Agenda'], ['taken', 'check-square', 'c-orange', 'Taken'], ['youtube', 'youtube-logo', 'c-pink', 'YouTube'], ['ideeen', 'lightbulb', 'c-green', 'Ideeën'], ['documenten', 'folder', 'c-blue', 'Documenten'], '|', 'talk', 'now', 'shield'];
+const DOCK = PHONE ? ['overzicht', 'streams', 'agenda', 'taken', 'ideeen', 'talk'] : ['overzicht', '|', 'streams', 'agenda', 'taken', 'youtube', 'ideeen', 'documenten', '|', 'talk', 'now', 'shield'], DOCK_MAX = PHONE ? 6 : 12;
+const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Praat met Claude'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
 
 /* ---------- raamwerk ---------- */
 /** Taken van Nexkern en taken uit je mail zijn niet voor kijkers. */
@@ -48,25 +49,70 @@ const badge = { taken: () => openTasks().length, projecten: () => waiting().leng
 function buildChrome() {
   let n = 0;
   $('#rail').append(...Object.entries(PAGES).map(([id, p]) => p === null ? h('div.sep') : p === 'end' ? h('div.end') : h('button', { 'data-p': id, style: `--n:${n++}`, 'aria-label': p[0], onclick: () => go(id) }, icon(p[1]), h('span.lab', {}, p[0]))));
-  $('#dock').append(...DOCK.map((d, i) => {
-    const st = `--d:${i}`;
-    if (d === '|') return h('span.sp', { style: st });
-    if (d === 'talk') return h('button.d.c-talk', { id: 'talk', style: st, 'data-l': 'Praat met Claude', 'aria-label': 'Praat met Claude', onclick: (e) => { hop(e.currentTarget); talk(); } }, icon('microphone'));
-    if (d === 'now') return h('button', { id: 'now', style: st, onclick: () => go('streams') });
-    if (d === 'shield') return h('button.d.c-black', { id: 'shield', style: st, 'data-l': 'Streammodus', 'aria-label': 'Streammodus', onclick: (e) => { hop(e.currentTarget); muteUntilOff = tw().live && set.streamMode; streamMode(!set.streamMode); } }, icon('eye'));
-    return h('button.d', { class: d[2], 'data-p': d[0], 'data-l': d[3], 'aria-label': d[3], style: st, onclick: (e) => { hop(e.currentTarget); go(d[0]); } }, icon(d[1]), i === 0 && icon(d[1]));
-  }), h('i', { id: 'ind' }));
-  const D = $('#dock');
-  D.addEventListener('mousemove', (e) => { if (reduced.matches) return; for (const b of D.querySelectorAll('.d')) { const r = b.offsetLeft + D.offsetLeft - D.offsetWidth / 2 + b.offsetWidth / 2; b.style.setProperty('--m', Math.max(0, 1 - Math.abs(e.clientX - r) / 105).toFixed(3)); } });
+  const D = $('#dock'); D.append(h('i', { id: 'ind' })); if (PHONE) D.append(h('button.d.c-black', { id: 'more', 'aria-label': 'Meer', onclick: moreMenu }, icon('dots-three'))); fillDock();
+  D.addEventListener('pointerdown', dockPress); D.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!PHONE) editDock(); });
+  D.addEventListener('click', (e) => { if (!dockEdit && !dockHeld) return; e.stopPropagation(); e.preventDefault(); const x = e.target.closest?.('.dx'); if (x && dockEdit && !dockHeld) dockTake(x.parentNode); }, true);
+  D.addEventListener('mousemove', (e) => { if (reduced.matches || dockEdit) return; for (const b of D.querySelectorAll('.d')) { const r = b.offsetLeft + D.offsetLeft - D.offsetWidth / 2 + b.offsetWidth / 2; b.style.setProperty('--m', Math.max(0, 1 - Math.abs(e.clientX - r) / 105).toFixed(3)); } });
   D.addEventListener('mouseleave', () => D.querySelectorAll('.d').forEach((b) => b.style.setProperty('--m', 0)));
-  if (PHONE) return D.append(h('button.d.c-black', { id: 'more', 'aria-label': 'Meer', onclick: moreMenu }, icon('dots-three')));
+  if (PHONE) return;
   $('#winctl').append(h('button.x', { 'aria-label': 'Sluiten', onclick: () => hub.win('close') }, icon('x')), h('button', { 'aria-label': 'Maximaliseren', onclick: () => hub.win('max') }, icon('corners-out')), h('button', { 'aria-label': 'Minimaliseren', onclick: () => hub.win('min') }, icon('minus')));
 }
 /** Alle pagina's op de iPhone, omdat daar geen zijbalk past. */
 function moreMenu() {
   const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t));
   layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', nexkern: 'kern', projecten: 'teal', geld: 'green', plank: 'orange' }[id] || 'black', p[0], () => go(id))),
-    it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)))));
+    it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)), it('pencil-simple', 'black', 'Dock vullen', editDock))));
+}
+/* ---------- dock zelf vullen ---------- */
+let dockEdit = false, dockHeld = false;
+/** Wat er in de dock staat, per apparaat. Onbekende en dubbele knoppen vallen weg. */
+const dockList = () => { const seen = new Set(), l = (Array.isArray(set.dock) ? set.dock : DOCK).filter((id) => DOCK_LOOK[id] && !(PHONE && (id === '|' || id === 'now')) && (id === '|' || (!seen.has(id) && seen.add(id)))); return l.length ? l : DOCK; };
+const dockName = (id) => DOCK_LOOK[id][2] || PAGES[id][0], dockIcon = (id) => DOCK_LOOK[id][0] || PAGES[id][1], dockItems = () => [...$('#dock').querySelectorAll('[data-k]')].sort((a, b) => a.style.order - b.style.order);
+function dockNode(id, i) {
+  const st = `--d:${i};order:${i}`, l = dockName(id), run = { talk, zoek: palette, licht: theme, shield: () => { muteUntilOff = tw().live && set.streamMode; streamMode(!set.streamMode); } }[id];
+  if (id === '|') return h('span.sp', { style: st, 'data-k': id }); if (id === 'now') return h('button', { id: 'now', 'data-k': id, style: st, onclick: () => go('streams') });
+  return h('button.d', { class: DOCK_LOOK[id][1], id: run ? id : null, 'data-k': id, 'data-p': run ? null : id, 'data-l': l, 'aria-label': l, style: st, onclick: (e) => { hop(e.currentTarget); run ? run(e) : go(id); } }, icon(dockIcon(id)), id === 'overzicht' && icon(dockIcon(id)));
+}
+function fillDock() { const D = $('#dock'); D.querySelectorAll('[data-k]').forEach((x) => x.remove()); D.prepend(...dockList().map(dockNode)); if (dockEdit) dockMarks(); }
+const dockMarks = () => { for (const n of dockItems()) if (!n.querySelector('.dx')) n.append(h('span.dx', { 'aria-hidden': 'true' }, icon('x'))); };
+const keepDock = (l) => { set.dock = l; save('settings'); fillDock(); chrome(); tray(); };
+function dockTake(n) { const l = dockItems().map((x) => x.dataset.k), i = dockItems().indexOf(n); if (l.filter((x) => x !== '|').length < 2 && l[i] !== '|') return toast('Laat er minstens één staan'); l.splice(i, 1); keepDock(l); }
+function editDock() {
+  if (dockEdit) return; closeLayer(); dockEdit = true; document.body.classList.add('docking'); document.body.append(h('div.dveil', { onclick: doneDock }), h('div.tray', { role: 'dialog', 'aria-label': 'Dock vullen' })); dockMarks(); tray();
+}
+function doneDock() { dockEdit = false; document.body.classList.remove('docking'); document.querySelectorAll('.dveil,.tray,.dx').forEach((x) => x.remove()); chrome(); }
+/** Alles wat nog niet in de dock staat. Tik om erbij te zetten of sleep het naar zijn plek. */
+function tray() {
+  const T = $('.tray'); if (!T) return; const have = dockList(), n = have.filter((x) => x !== '|').length, rest = [...Object.keys(PAGES).filter((k) => Array.isArray(PAGES[k])), 'talk', 'shield', 'licht', 'zoek', 'now', '|'].filter((id) => DOCK_LOOK[id] && (id === '|' || !have.includes(id)) && !(PHONE && (id === 'now' || id === '|')));
+  T.replaceChildren(h('div.row', {}, h('div.grow', {}, h('b', { style: 'font-size:1.05rem' }, 'Vul je dock'), h('div.dim', { style: 'font-size:.8rem' }, `Sleep alles naar zijn plek. ${n} van ${DOCK_MAX} plekken gebruikt`)), h('button.pill.sm', { onclick: () => { delete set.dock; save('settings'); fillDock(); chrome(); tray(); } }, 'Standaard'), h('button.pill.w.sm', { onclick: doneDock }, 'Klaar')),
+    h('div.titems', {}, rest.map((id) => h('button', { 'data-t': id, onpointerdown: (e) => dockDrag(e, id, null), onclick: () => { if (dockHeld) return; if (id !== '|' && n >= DOCK_MAX) return toast('Je dock is vol. Sleep hem op een knop om te wisselen.'); keepDock([...have, id]); } }, h('span.ic', { class: DOCK_LOOK[id][1] === 'home' ? 'c-blue' : DOCK_LOOK[id][1] }, icon(dockIcon(id))), h('span', {}, dockName(id))))));
+}
+/** Op de telefoon begint het na even vasthouden, met de muis zodra je sleept. */
+function dockPress(e) {
+  const n = e.target.closest('[data-k]'); if (e.button || (!n && !dockEdit)) return; if (dockEdit) { if (n) dockDrag(e, n.dataset.k, n); return; }
+  const x0 = e.clientX, y0 = e.clientY, touch = e.pointerType === 'touch'; let timer; const off = () => { clearTimeout(timer); removeEventListener('pointermove', mv); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); };
+  const start = (m) => { off(); editDock(); dockDrag(m, n.dataset.k, n, true); }, mv = (m) => { const d = Math.hypot(m.clientX - x0, m.clientY - y0); if (touch ? d > 12 : d > 8) touch ? off() : start(m); };
+  if (touch) timer = setTimeout(() => start(e), 420); addEventListener('pointermove', mv); addEventListener('pointerup', off); addEventListener('pointercancel', off);
+}
+function dockDrag(e, id, node, now) {
+  if (e.button > 0) return; const D = $('#dock'), x0 = e.clientX, y0 = e.clientY, base = dockItems(), full = !node && id !== '|' && base.filter((n) => n.dataset.k !== '|').length >= DOCK_MAX; let fly = null, spot = null, slot = node, at = node ? base.indexOf(node) : -1;
+  const place = (list) => { const old = base.map((n) => n.getBoundingClientRect().x); list.forEach((n, i) => (n.style.order = i)); if (!reduced.matches) base.forEach((n, i) => { const d = old[i] - n.getBoundingClientRect().x; if (Math.abs(d) > 1 && n !== slot) n.animate([{ translate: `${d}px 0` }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }); }); };
+  const begin = () => { dockHeld = true; try { D.setPointerCapture(e.pointerId); } catch { /* muis is al los */ } fly = h('div.dfly', { class: DOCK_LOOK[id][1] === 'home' ? 'c-blue' : DOCK_LOOK[id][1] }, icon(dockIcon(id))); document.body.append(fly); if (!slot && !full) { slot = h('span.dslot'); slot.style.display = 'none'; D.prepend(slot); } if (slot) slot.classList.add('gap'); };
+  const paint = (x, y) => {
+    fly.style.left = x + 'px'; fly.style.top = y - (PHONE ? 26 : 0) + 'px'; const r = D.getBoundingClientRect(), inside = y > r.top - 50 && x > r.left - 30 && x < r.right + 30; base.forEach((n) => n.classList.remove('swap'));
+    if (!inside) { spot = null; fly.classList.toggle('off', !!node); if (!node && slot) slot.style.display = 'none'; at = node ? at : -1; return; } fly.classList.remove('off');
+    const others = base.filter((n) => n !== node), mid = (n) => { const q = n.getBoundingClientRect(); return q.x + q.width / 2; };
+    if (full) { const c = others.filter((n) => n.dataset.k !== '|').sort((a, b) => Math.abs(mid(a) - x) - Math.abs(mid(b) - x))[0]; c.classList.add('swap'); spot = { swap: others.indexOf(c) }; return; }
+    slot.style.display = ''; const i = others.filter((n) => n.offsetLeft + n.offsetWidth / 2 + r.left + D.clientLeft < x).length; spot = { i }; if (i !== at) { at = i; place([...others.slice(0, i), slot, ...others.slice(i)]); }
+  };
+  const move = (m) => { if (m.pointerId !== e.pointerId) return; if (!fly && Math.hypot(m.clientX - x0, m.clientY - y0) > 6) begin(); if (fly) { m.preventDefault(); paint(m.clientX, m.clientY); } };
+  const up = (m) => {
+    if (m.pointerId !== e.pointerId) return; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (!fly) return; fly.remove(); base.forEach((n) => n.classList.remove('swap', 'gap')); if (!node) slot?.remove(); setTimeout(() => (dockHeld = false), 80);
+    const l = base.filter((n) => n !== node).map((n) => n.dataset.k); if (m.type === 'pointercancel' || (!spot && !node)) { fillDock(); return chrome(); }
+    if (!spot) { if (l.some((k) => k !== '|')) return keepDock(l); toast('Laat er minstens één staan'); fillDock(); return chrome(); }
+    if (spot.swap != null) l[spot.swap] = id; else l.splice(spot.i, 0, id); keepDock(l);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); if (now) { begin(); paint(x0, y0); }
 }
 const hop = (b) => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); };
 
@@ -78,9 +124,10 @@ function chrome() {
   }
   for (const b of document.querySelectorAll('#dock .d[data-p]')) { const c = badge[b.dataset.p]?.() || 0, o = b.querySelector('.n'); if (!c) o?.remove(); else if (o) o.textContent = c > 99 ? '99+' : c; else b.append(h('span.n', {}, c > 99 ? '99+' : c)); }
   const a = $(`#dock .d[data-p="${page}"]`), ind = $('#ind'); ind.style.opacity = a?.offsetWidth ? 1 : 0; if (a?.offsetWidth) ind.style.transform = `translateX(${a.offsetLeft + a.offsetWidth / 2 - ind.offsetWidth / 2}px)`;
-  const t = tw(), sh = $('#shield'); sh.replaceChildren(icon(set.streamMode ? 'eye-slash' : 'eye')); sh.className = 'd ' + (set.streamMode ? 'c-red' : 'c-black'); sh.dataset.l = set.streamMode ? 'Streammodus staat aan' : 'Streammodus';
+  const t = tw(), sh = $('#shield'); if (sh) { sh.replaceChildren(icon(set.streamMode ? 'eye-slash' : 'eye')); sh.className = 'd ' + (set.streamMode ? 'c-red' : 'c-black'); sh.dataset.l = set.streamMode ? 'Streammodus staat aan' : 'Streammodus'; } $('#licht')?.replaceChildren(icon(set.theme === 'dark' ? 'sun' : 'moon'));
   const next = nextEvent('stream');
-  $('#now').replaceChildren(h('span.ic', { class: t.live ? 'c-red live' : 'c-black' }, icon('broadcast')), h('span.grow', {}, h('div.t.cut', {}, t.live ? 'Je bent live' : 'Offline'), h('div.s.cut', {}, t.live ? t.title || '' : next ? `Volgende: ${dayName(next.date)} ${next.time || ''}` : 'Nog geen stream gepland')));
+  $('#now')?.replaceChildren(h('span.ic', { class: t.live ? 'c-red live' : 'c-black' }, icon('broadcast')), h('span.grow', {}, h('div.t.cut', {}, t.live ? 'Je bent live' : 'Offline'), h('div.s.cut', {}, t.live ? t.title || '' : next ? `Volgende: ${dayName(next.date)} ${next.time || ''}` : 'Nog geen stream gepland')));
+  if (dockEdit) dockMarks();
 }
 
 let going = 0;
@@ -935,6 +982,7 @@ const extras = (sw, row) => {
   const state = h('div.dim', { style: 'font-size:.77rem' }, 'Even kijken'), btn = h('button.pill', { onclick: linkClaude }, 'Koppelen');
   hub.wens({ op: 'state' }).then((r) => { state.textContent = r.on ? 'Gekoppeld. Je wensen gaan meteen door' : 'Nog niet gekoppeld'; btn.classList.toggle('w', !r.on); if (r.on) { btn.textContent = 'Loskoppelen'; btn.onclick = null; btn.replaceWith(h('button.pill', { onclick: async () => { try { await hub.wens({ op: 'off' }); toast('Claude is losgekoppeld'); render(undefined, false); } catch (e) { toast(plain(e)); } } }, 'Loskoppelen')); } }, (e) => (state.textContent = /fetch|ERR_|Load failed/i.test(e.message) ? 'Geen verbinding met internet' : plain(e)));
   return [h('div.set', {}, h('div.grow', {}, h('div', { style: 'font-weight:600' }, 'Praat met Claude'), state), btn), row("Kanaalthema's", 'Rood-zwart bij je content, petrol en oranje bij Nexkern', sw(set.tint !== false, (v) => { set.tint = v; save('settings'); paintTheme(); if (v) toast('Kijk maar eens bij Ideeën of Nexkern'); }, "Kanaalthema's")),
+    row('Dock', PHONE ? 'Bepaal zelf wat er onderin staat. Een knop vasthouden werkt ook' : 'Bepaal zelf wat er onderin staat. Een knop verslepen werkt ook', h('button.pill', { onclick: editDock }, 'Vullen')),
     row('Mijlpalen', [nextMile(tw().followers) && `${nf(nextMile(tw().followers))} volgers`, S.cache.youtube?.subs && `${nf(nextMile(S.cache.youtube.subs))} abonnees`].filter(Boolean).join(' en ').replace(/^/, 'Hierna: '), h('button.pill', { onclick: () => party('tw', nextMile(tw().followers) || 1000) }, 'Voorproefje'))];
 };
 function instellingen() {
@@ -987,7 +1035,7 @@ function palette() {
   layer(h('div.pal', { role: 'dialog', 'aria-label': 'Zoeken' }, h('div.q', {}, icon('magnifying-glass'), input), res)); input.focus(); upd();
 }
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeLayer();
+  if (e.key === 'Escape') dockEdit ? doneDock() : closeLayer();
   if (e.ctrlKey && e.key === ' ') { e.preventDefault(); if (!$('#layer').children.length) talk(); }
   if (e.key === 'F11') { e.preventDefault(); hub.win('full'); }
   if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }

@@ -1,7 +1,7 @@
 /* Alleen voor de iPhone-versie. De rest van het uiterlijk komt uit ui/style.css. */
 html{font-size:15.5px;-webkit-text-size-adjust:100%;background:#141215}
 body{height:100dvh;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;font-size:.95rem}
-#rail,#winctl,#dock .sp,#dock #now,#dock #shield,#dock [data-p=youtube],#dock [data-p=documenten]{display:none!important}
+#rail,#winctl{display:none!important}
 #panel{left:.45rem;right:.45rem;top:calc(env(safe-area-inset-top) + .3rem);bottom:0;border-radius:1.6rem 1.6rem 0 0;border-bottom:0}
 #head{padding:.8rem 1rem .6rem;min-height:0;flex-wrap:wrap;gap:.55rem}
 #head .badge,#head [aria-label="Licht of donker"]{display:none}#head h1{font-size:1.45rem;flex:1;order:-2;min-width:0;overflow:hidden;text-overflow:ellipsis}#head>.grow{display:none}
@@ -60,3 +60,4 @@ input,textarea,select,.in{font-size:16px!important}
 select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem!important}
 #dock .d{width:2.72rem;height:2.72rem;font-size:1.3rem}.talk .say{min-height:8rem}.mbars{height:9.5rem;gap:.1rem}.mbars small{font-size:.6rem}
 #head>.seg:has(button:nth-of-type(3)){max-width:100%}.pbox{padding:2rem 1.6rem}.sheet footer{flex-wrap:wrap}
+#dock{justify-content:space-around;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none}#dock .dslot{width:2.72rem;height:2.72rem}.tray{bottom:calc(env(safe-area-inset-bottom)*.55 + 5.7rem);width:auto;left:.8rem;right:.8rem;translate:none;max-height:calc(100dvh - 9rem);overflow:auto}.titems{grid-template-columns:repeat(4,1fr);gap:.9rem .2rem}.tray .pill.sm{padding:0 .8rem}
