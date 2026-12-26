@@ -6,7 +6,7 @@
 const URL_ = 'https://qlomohfptwxvjxyiohzj.supabase.co';
 const KEY = 'sb_publishable_xrgPQ_pY_Ffok8fFsE8QNw_028mIY7g'; // openbaar, geeft zonder inloggen nergens toegang toe
 const HUB = 'https://fabiannnyt.github.io/fabiannn-hub/';
-const VERSIE = '1.1';
+const VERSIE = '1.2';
 const BRON = 'https://raw.githubusercontent.com/fabiannnyt/fabiannn-hub/main/widget/Hub.js'; // alleen gebruikt als jij op Bijwerken tikt
 const SLEUTEL = 'fabiannn-hub-sessie';
 const KLEUR = { stream: '#8b5cf6', video: '#e42a6b', nexkern: '#e2551f', anders: '#2672ee' };
@@ -207,10 +207,15 @@ function week(s, c) {
   }
 }
 
-/* cijfers: dezelfde kaarten als op het overzicht van de hub */
+/* cijfers: kaarten zoals op het overzicht van de hub, in de kleuren van Twitch en YouTube */
+const LOGO = {
+  twitch: 'iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAD90lEQVR4AeybO2gVQRSGc310gthpJ0rEF5IYjYWixkdEsBNBQRC0UCEWPsA2aSyUpFILQbQRFAQhhRJBiVEERWzEgKCg+CgURI1BEPX6Hdckm3vP3Lmb2c1udiec/87szJyZOd+dnWx2N9Ma/E9NAh5QTTwNDR6QB2QhYKn2K8gVULlc3o560F3UnxNJLN3E0m7hY96DcF6IHtDBTXQUtaENOZHEcoxY+ojxPlpAXjX1FMNhOq170VqUd1tHgL3ErLJQC3HoQEtRUWwZgR5CVWYCtLWqZf4L1JhNgBbln0dVhIurSigwATKV45Jbm6FFVkQQGgdjmQdkRBNURAcU+BXm0wOyfNUekAdkIWCp9ivIA7IQsFRnYQXdZo7d6DGKam9wOIuuIVf7o3WQNqC9pVJpGzqB1jDBU6heG8BnPjqCduPUiIZRrJYmoB8EdqUimvMVx7UOL4Yr6eslx31ooqayUAsnOkJEv3eV7QnyfWVZjeOPSt0HpazeosydYqV6Z25o5+pf2a26WNTCSs8iH3tAlm/fA8oAIMsUsl3tV5Dl+/GAPCALAUu1X0EekIWApdqvIA/IQsBS7VeQB2QhYKlOcwWpj3ot8w1Xa/4zww0i5sta+zQBzS+Xy3PCk+J4dfjYkl+h1DcrZU5FaQKSiZ+RDxFwZpNGueXagc8SfP4Z+X1kWlGsljagAwQ2hJ4Q1Re0BdVrc2k4iO8zJHcSL3PsYpk7xUaCmUWmBY1ZtNxyms9DrqYuFrXQdaQ8+XtAlm/TAxoDVPWURao8IKEQ6FGQjP/0gAIeQyTyCJtkvHlAAY/DPLT0p1jAYtznL446gFP5CJziwIq8gr6BYDNwzpEaraiA5EWHlcAZMJL5X1FEQPeIXeC8IrVa0QBdgsgmVo781iJrt6IA+g0KedFqP3DU11yoV60IgGQzllWjXueoVEKFJkA/Q22mQtY0R3mHsZVVY92MTR2YAA2aHKZQuWzGTcB54TJnEyDp3KXftH0vAGYjkptwTnMxAZKXKZ879ZyO88hmfDCu4VVAkJeBdjKIXFCRTAn7xCzlleIJbcb4qqYCkpZAknO3iXwXuor6kZx6YUV5KxX3mvaU2nDf9eav49eJGpnzHdJYzQhIRmHAYdSJ9qA2JOf1qGhzA7maXJecpO8WNNp3hPwu2nahr64T0fxrAtIcYi77Tn87CO40aSYtTUBvIbIKOLdIM2tpAXoIEedrFPpI3NIAJDen1rNyPiceXQwDTCYg2YyPA0b+w0cuI2KYfvJdTBYg2YzbgdOTfEjxjjAZgF4zZdmMY79God/ELWlAshk3s3LkojPxYCINUGfjJAHJ3TvZjJ3/YKwzlkSa/QUAAP//Sn6hBQAAAAZJREFUAwAkLoKz8DwgEgAAAABJRU5ErkJggg==',
+  youtube: 'iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAF6klEQVR4Aeybe2wURRzHr/XZlKgoBalYsbxMfEZjRDHh4QPfwT+MpmJUFGOiaEwwKhop0URjNMHHPyoPNSUk/KNGBY0YURMUEjUaIEB5F1Ioz0BLSXgcn+/SPW7p3e217O7MtdP8Pveb2dmb+c23s7e7s7PlKfdXUAEnUEF5UiknkBMoRIGQYjeCnEAhCoQUuxFks0DpdHoojAlhaEgfYi2OdATR0Rq4C56BGTAXfoY10A4Bo2eN8GsIjYEvncgcxK2Gn2A2TIfJMB6qqC8y65ZACgImQD3MAQW6k6g2wyL4FN6EJ+B2GA7nQlRWQUUj4E6YBPXwGfwILcTTBAthFrwB98D5lHXZihKIyvvBFFgAW2ilBb6G6fAkKNB+eFtsEIHcDU/BW/AD7CP2ddAAk6AP20Itr0CqAJ6GX6hFo+Mj/ENwKZSqDSHwR2E2HKBv30IdVJLPaZ0EYuf+8DF7b4fPYRz0VHuAjs2DHeozdDoKAgKxw2XsvAyeh7yqUtbTTH1Vn5ejQeAIyQhEwVn0ejEMhvzWs0sup3uL0OIMvGcZgci9CkavOWjfBruSIKaCZ9kCPettcR9S4AV9CE8ghtStZKrB2QkFqtFklJKeQCRuA2dBBUYr6wt0gzKOgALXKecLdI0yjoACVylXzrGm+xpd/yjvOKnAcLQ5WyPo6pPbXCpLAV0L1Uqg3nxhmKVHzmSNBNKdb87SmDe2Ub/ug+bi94ONVi2BLjEQWTttjisrK5sIms/RP6mBbbbZQAk00EBUixFmud8u6QPwGPkHYQ/YYhdLoP4GotmUq01E+obtV4DmoHDGrUoCXRRzGF2qHpF2gqZpp/BFHYo4Y9ZXAvU11nyBhhHpE4qvhX/AlF0ggYqamzURISLpqcdNtP0OHIOkrVICaTYt6YaLbg+RjsA0vqAZBz01IZmYVUigKB/HxBY5Iv1J5bo/moNPyjyBkmosu510dqbYNCK1gh7l3M939kHcdo5GUNyNRF4/In1PpfptasXHaaUpkBRBpLX4LyBOK12BOlQ52OHjct50R1yVx1ovczWaw3ok1kaoXL9Bh/FJW9npNIg49/H9v6EG4rR2CXQkzhairBth+oCeq39HvUncIh2WQIdozHpDmJsJcgVoegSXiHkjyPQNYcGeIsyZ8DY7/QH63cElZm0aQZrZS6zFohrq2AlhhpH8C14HzRHjErVWCZTEFWmXe4U4z/Gl/8DkM7u9EmgvQVhjCFMFWmWi6Q49kjIZ224JtMtABLW52kSYCWxfDbY8Cm+RQFpJRkyJ2r2IobOS1yhpnb71dEPrHi/0Ntrx0SyBmg3FouXBMxFH0xfbiEErYnFW2TYJpOBMRKWJuhdpWKtkz8PbaE0SSMt6bQzOhpg2SSDN+9oQjG0xaA68sZx5FS0KN3Ems02QU+NZgTZpjSAV/K8PR0ABXaRmXsk0+ewpEJVFmX8Viz+CFirjCCiwVDlPII41vZK0VRscngLNaKI3DjKHmLbqdSL5UiTqmD/0K/RGUEfmXbw75adSq9DhffAsIxBDSnPTeu9ro1fSOz+0LGc8Whz1u58RSBso0A4jSc8EayfSiC1qU18/oNIb0SDwWxwQiB1S7NACL5EeALqB1NwMyR5nmotX37SybQB9ngqdLpg7CeTLwM5t8CXcAXpMo3cX3qO8CUrVtDpES2lG0qcKUN8a8BpBOfuUV6BT96aSpfAK6FmUXpuayD76YZ+P/x02gA2mkbGOQJaAVtFKkDrStcQ+GKaBdwpnW6gVLVB2TTSwHubBa1AHo2EIaKRpicpk9teZYAZex/YCvJav/IbXFerpTPNqekYXcapLIqhujezHqXsEMWhkDMOPBa2ilSDzSXfr5NMtgQgkrxHISpgFL0M96Nh+GH8LjIHrQbOGek1bh+1YKiuEThqVfMe3QSRGgeqSCKpbI/srtmlBA9VFZ5ELVGxodGY/6LBdgi/EMsrjXqSQN2xjAuWNyLICJ1DIP8QJ5AQKUSCkuPeOoBBh/GInkK9EHn8cAAD//wvfjAsAAAAGSURBVAMAdDbxoKmotpMAAAAASUVORK5CYII=',
+};
+const logo = (s, soort, maat) => { const i = s.addImage(Image.fromData(Data.fromBase64String(LOGO[soort]))); i.imageSize = new Size(maat, maat); i.tintColor = wit(); return i; };
 const KANAAL = {
-  twitch: { kop: 'Twitch-volgers', naam: () => 'Twitch', wat: 'volgers', kleuren: ['#235246', '#12302a'], balk: '#fbae45', url: (k) => 'https://www.twitch.tv/' + k.twitch },
-  youtube: { kop: 'YouTube-abonnees', naam: (k) => k.naam, wat: 'abonnees', kleuren: ['#92207a', '#470c39'], balk: '#ff8fbf', url: (k) => 'https://www.youtube.com/channel/' + k.youtube },
+  twitch: { kop: 'Volgers', naam: () => 'Twitch', wat: 'volgers', kleuren: ['#9146ff', '#5a1fc4'], url: (k) => 'https://www.twitch.tv/' + k.twitch },
+  youtube: { kop: 'Abonnees', naam: (k) => k.naam, wat: 'abonnees', kleuren: ['#e8000f', '#96000a'], url: (k) => 'https://www.youtube.com/channel/' + k.youtube },
 };
 const punt = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '.');
 const stap = (n) => (n < 1000 ? 100 : n < 10000 ? 500 : 5000);
@@ -218,16 +223,16 @@ const sinds = (at) => { const u = Math.round((Date.now() - at) / 36e5); return u
 function cijferKaart(s, c, soort, { hoog = 0, breed = 0, groot = 30, balk = 0 } = {}) {
   const K = KANAAL[soort], k = c.kanaal || {}, d = (c.cijfers || {})[soort], r = s.addStack();
   r.layoutVertically(); r.size = new Size(breed, hoog); r.setPadding(9, 12, 9, 12); r.cornerRadius = 15; r.backgroundGradient = verloop(...K.kleuren); if (k[soort]) r.url = K.url(k);
-  const op = r.addStack(); tekst(op, K.kop, 12, { dik: 'semi' }); op.addSpacer();
+  const op = r.addStack(); op.centerAlignContent(); op.spacing = 6; logo(op, soort, 17); tekst(op, K.kop, 13, { dik: 'semi' }); op.addSpacer();
   r.addSpacer();
   const rij = r.addStack(); rij.centerAlignContent(); rij.spacing = 5; const oud = d && Date.now() - d.at > 2 * 36e5;
   tekst(rij, d ? punt(d.n) : '?', groot, { dik: 'bold' }).minimumScaleFactor = 0.6; rij.addSpacer();
   if (balk && d) {
     const doelN = (Math.floor(d.n / stap(d.n)) + 1) * stap(d.n), deel = Math.max(0.03, 1 - (doelN - d.n) / stap(d.n));
-    r.addSpacer(6); const b = r.addStack(); b.size = new Size(balk, 7); b.cornerRadius = 3.5; b.backgroundColor = wit(0.18);
-    const v = b.addStack(); v.size = new Size(Math.max(7, balk * deel), 7); v.cornerRadius = 3.5; v.backgroundColor = new Color(K.balk); b.addSpacer();
-    r.addSpacer(5); tekst(r, oud ? sinds(d.at) : `Nog ${punt(doelN - d.n)} tot ${punt(doelN)}`, 11, { dik: 'medium', kleur: wit(0.78) });
-  } else if (oud) tekst(rij, sinds(d.at).replace(/ uur geleden/, ' u oud').replace(/ dagen geleden/, ' d oud'), 11, { dik: 'medium', kleur: wit(0.78) });
+    r.addSpacer(6); const b = r.addStack(); b.size = new Size(balk, 7); b.cornerRadius = 3.5; b.backgroundColor = wit(0.28);
+    const v = b.addStack(); v.size = new Size(Math.max(7, balk * deel), 7); v.cornerRadius = 3.5; v.backgroundColor = wit(); b.addSpacer();
+    r.addSpacer(5); tekst(r, oud ? sinds(d.at) : `Nog ${punt(doelN - d.n)} tot ${punt(doelN)}`, 11, { dik: 'medium', kleur: wit(0.92) });
+  } else if (oud) tekst(rij, sinds(d.at).replace(/ uur geleden/, ' u oud').replace(/ dagen geleden/, ' d oud'), 11, { dik: 'medium', kleur: wit(0.92) });
 }
 function cijferBlok(w, c, maat, keuze) {
   const br = Math.min(Device.screenSize().width - 83, 336), kl = Device.screenSize().height < 700;
@@ -271,8 +276,8 @@ function slot(c, maat, keuze) {
   if (KANAAL[keuze] || keuze === 'cijfers') {
     const n = (k) => { const d = (c.cijfers || {})[k]; return d ? punt(d.n) : '?'; }, l = keuze === 'cijfers' ? ['twitch', 'youtube'] : [keuze];
     if (maat === 'accessoryInline') w.addText(l.length > 1 ? `Twitch ${n('twitch')}, YouTube ${n('youtube')}` : `${n(keuze)} ${KANAAL[keuze].wat}`);
-    else if (maat === 'accessoryCircular') { w.addAccessoryWidgetBackground = true; const f = (t, m, d) => { const r = w.addStack(); r.addSpacer(); tekst(r, t, m, { dik: d }); r.addSpacer(); }; if (l.length > 1) { f(n('twitch'), 16, 'bold'); f(n('youtube'), 16, 'bold'); } else { f(n(keuze), 19, 'bold'); f(keuze === 'twitch' ? 'Twitch' : 'YouTube', 9, 'medium'); } }
-    else for (const k of l) { tekst(w, `${n(k)} ${KANAAL[k].wat}`, 16, { dik: 'semi' }); if (l.length === 1) tekst(w, 'op ' + KANAAL[k].naam(c.kanaal || {}), 13, { kleur: wit(0.75) }); }
+    else if (maat === 'accessoryCircular') { w.addAccessoryWidgetBackground = true; const f = (t, m, d) => { const r = w.addStack(); r.addSpacer(); tekst(r, t, m, { dik: d }); r.addSpacer(); }; if (l.length > 1) { f(n('twitch'), 16, 'bold'); f(n('youtube'), 16, 'bold'); } else { const r = w.addStack(); r.addSpacer(); logo(r, keuze, 18); r.addSpacer(); f(n(keuze), 17, 'bold'); } }
+    else for (const k of l) { const r = w.addStack(); r.centerAlignContent(); r.spacing = 6; logo(r, k, 17); tekst(r, `${n(k)} ${KANAAL[k].wat}`, 16, { dik: 'semi' }); if (l.length === 1) tekst(w, 'op ' + KANAAL[k].naam(c.kanaal || {}), 13, { kleur: wit(0.75) }); }
     return w;
   }
   const { open } = taken(c), e = agenda(c, { klanten: false, taken: false })[0], wat = e ? `${e.type === 'nexkern' ? 'Afspraak' : e.title}` : '';
