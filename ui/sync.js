@@ -109,3 +109,20 @@ export class Cloud {
 /** Instellingen die voor beide apparaten gelden. Thema, streammodus en snelkoppeling blijven per apparaat. */
 export const SHARED = ['name', 'twitch', 'youtube', 'youtubeName', 'checklist', 'prep', 'side'];
 export const pick = (o) => Object.fromEntries(SHARED.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
+
+/** De pagina Server. Alleen lezen, plus een naam wijzigen, weghalen of een koppelcode maken. De database laat alleen jouw eigen servers zien. */
+export async function servers(cloud, op, a = {}) {
+  const token = await cloud.token(), T = '/rest/v1/', id = (v) => { if (!/^[0-9a-f-]{36}$/.test(v)) throw new Error('Onbekende server'); return v; }, get = async (u) => (await cloud.call(T + u, { token })).json();
+  if (op === 'lijst') return get('hub_servers?select=id,naam,gemaakt,at,max,tps,versie,spelers,piek,piek_dag&order=gemaakt');
+  if (op === 'log') {
+    const s = ['join', 'cmd', 'chat'].includes(a.s) ? a.s : 'chat', q = String(a.q || '').replace(/[^\p{L}\p{N} _/.!?-]/gu, '').trim().slice(0, 60);
+    return get(`hub_server_log?select=id,t,s,wie,x&server=eq.${id(a.id)}&s=${s === 'join' ? 'in.(join,weg)' : 'eq.' + s}${a.na ? '&id=gt.' + Number(a.na) : ''}${a.voor ? '&id=lt.' + Number(a.voor) : ''}${q ? `&or=${encodeURIComponent(`(wie.ilike."*${q}*",x.ilike."*${q}*")`)}` : ''}&order=id.desc&limit=200`);
+  }
+  if (op === 'code') {
+    const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', code = [...crypto.getRandomValues(new Uint8Array(10))].map((b) => L[b % 32]).join(''), hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    await cloud.call(T + 'hub_server_codes', { method: 'POST', token, body: { hash, user_id: cloud.session.uid }, headers: { Prefer: 'return=minimal' } }); return code;
+  }
+  if (op === 'naam') { const naam = String(a.naam || '').trim().slice(0, 60); if (!naam) throw new Error('Geef een naam'); await cloud.call(`${T}hub_servers?id=eq.${id(a.id)}`, { method: 'PATCH', token, body: { naam }, headers: { Prefer: 'return=minimal' } }); return true; }
+  if (op === 'weg') { await cloud.call(`${T}hub_servers?id=eq.${id(a.id)}`, { method: 'DELETE', token, headers: { Prefer: 'return=minimal' } }); return true; }
+  throw new Error('Onbekend');
+}

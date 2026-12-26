@@ -1,6 +1,8 @@
 // Meet je stream terwijl je live bent en vat hem daarna samen. Alles wordt hier op de pc berekend.
 const MIN = 60000;
-const live = { msgs: 0, who: {}, ev: [] };
+const live = { msgs: 0, yt: 0, who: {}, ev: [] };
+/** Chatbericht van YouTube. Telt apart, zodat de Twitch-cijfers vergelijkbaar blijven. */
+export const tallyYt = () => { live.yt++; };
 /** Telt een chatbericht of gebeurtenis (sub, raid, bits) mee voor de lopende minuut. */
 export function tally(m) {
   if (m.kind === 'gone') return;
@@ -13,18 +15,18 @@ export function upMs(t) {
   return ms;
 }
 /** Eén meting per minuut. Geeft de afgeronde stream terug zodra je echt offline bent. */
-export function record(S, t, now = Date.now()) {
+export function record(S, t, now = Date.now(), yt = null) {
   let L = S.live, done = null;
   if (L && now - L.last > (t.live ? 30 : 6) * MIN) { done = finish(S); L = null; }
   if (!t.live) { if (!L) reset(); return done; }
   if (!L) L = S.live = { id: 's' + now.toString(36), start: Math.round(now - upMs(t)), from: now, last: now, title: t.title, games: [], points: [], events: [], who: {}, f0: t.followers, f1: t.followers };
-  L.points.push([Math.round((now - L.start) / MIN), t.viewers || 0, live.msgs]);
+  L.points.push([Math.round((now - L.start) / MIN), t.viewers || 0, live.msgs, ...(yt != null ? [yt] : [])]); if (yt != null) L.ytMsgs = (L.ytMsgs || 0) + live.yt;
   L.last = now; L.title = t.title || L.title; if (t.followers != null) { L.f0 ??= t.followers; L.f1 = t.followers; }
   if (t.game && L.games.at(-1)?.name !== t.game) L.games.push({ name: t.game, min: Math.round((now - L.start) / MIN) });
   L.events.push(...live.ev); for (const [n, c] of Object.entries(live.who)) L.who[n] = (L.who[n] || 0) + c;
   reset(); hub.set('live', L); return done;
 }
-function reset() { live.msgs = 0; live.who = {}; live.ev = []; }
+function reset() { live.msgs = 0; live.yt = 0; live.who = {}; live.ev = []; }
 function finish(S) {
   const L = S.live; S.live = null; let r = null;
   if (L.points.length >= 5) { r = { ...L, end: L.last, ...summary(L) }; r.chatters = Object.keys(L.who).length; r.top = Object.entries(L.who).sort((a, b) => b[1] - a[1]).slice(0, 5); delete r.who; delete r.last; S.streams.unshift(r); hub.set('streams', S.streams); }
@@ -47,23 +49,6 @@ export function series(s, clips = []) {
   return { items, marks };
 }
 const pct = (a, b) => Math.round(((a - b) / b) * 100);
-/** Korte bevindingen in gewone taal, puur uit de cijfers. */
-export function facts(S, s) {
-  const out = [], m = summary(s), nl = (n) => n.toLocaleString('nl-NL', { maximumFractionDigits: 1 }), P = s.points, clips = clipsOf(S, s);
-  const game = [...s.games].reverse().find((g) => g.min <= m.peakMin)?.name;
-  if (m.peak) out.push(['flag', `Je piek was ${m.peak} kijkers om ${clock(s, m.peakMin)}${game ? `, tijdens ${game}` : ''}.`]);
-  const prev = S.streams.filter((x) => x.start < s.start).slice(0, 5);
-  if (prev.length >= 2) { const a = prev.reduce((q, x) => q + x.avg, 0) / prev.length; if (a > 0) { const d = pct(m.avg, a); out.push(['users', Math.abs(d) < 5 ? `Gemiddeld ${nl(m.avg)} kijkers, ongeveer gelijk aan je vorige ${prev.length} streams.` : `Gemiddeld ${nl(m.avg)} kijkers, ${Math.abs(d)}% ${d > 0 ? 'meer' : 'minder'} dan je vorige ${prev.length} streams.`]); } }
-  // Drukste chat: een blok van 5 minuten dat duidelijk boven het gemiddelde uitkomt.
-  if (P.length >= 15 && m.msgs >= 20) { let b = 0, at = 0; for (let i = 0; i + 5 <= P.length; i++) { const q = P.slice(i, i + 5).reduce((x, p) => x + p[2], 0); if (q > b) { b = q; at = P[i][0]; } } const norm = (m.msgs / P.length) * 5; if (b > norm * 1.8) out.push(['chat-circle-dots', `De chat was het drukst rond ${clock(s, at)}: ${b} berichten in 5 minuten, ${nl(b / norm)} keer zoveel als normaal. Goed moment om op clips te checken.`]); }
-  // Grootste daling over 10 minuten.
-  if (P.length >= 25) { let d = 0, at = 0; for (let i = 5; i + 10 < P.length - 3; i++) { const q = P[i][1] - P[i + 10][1]; if (q > d) { d = q; at = i; } } if (d >= 3 && d >= P[at][1] * 0.3) out.push(['warning', `Tussen ${clock(s, P[at][0])} en ${clock(s, P[at + 10][0])} gingen er ${d} kijkers weg. Kijk terug wat er toen gebeurde.`]); }
-  if (m.gained != null && m.gained !== 0) out.push(['heart', m.gained > 0 ? `${m.gained} nieuwe volgers, dat is ${nl(m.gained / Math.max(m.mins / 60, 0.5))} per uur.` : `Je volgers gingen ${-m.gained} omlaag tijdens de stream.`]);
-  if (clips.length) out.push(['video-camera', `${clips.length === 1 ? 'Er is 1 clip' : `Er zijn ${clips.length} clips`} gemaakt. De eerste om ${clock(s, clips[0].min)}, van ${clips[0].by}.`]);
-  if (s.from - s.start > 10 * MIN) out.push(['clock', `De hub ging pas ${Math.round((s.from - s.start) / MIN)} minuten na de start meten, dus het begin ontbreekt.`]);
-  return out;
-}
-
 /* ---------- eerdere streams ---------- */
 const HOUR = 60 * MIN, day = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** Twitch gooit uitzendingen na een tijdje weg. De hub onthoudt daarom titel, tijd en duur. Geeft true als er iets nieuws bij kwam. */
@@ -129,4 +114,41 @@ export function moment(S, s, min) {
   const P = s.points, i = P.reduce((b, p, k) => (Math.abs(p[0] - min) < Math.abs(P[b][0] - min) ? k : b), 0), p = P[i], near = (a) => P.filter((x) => x[0] > p[0] + a && x[0] <= p[0] + a + 5), old = P.filter((x) => x[0] <= p[0] - 10).at(-1);
   const five = P.filter((x) => Math.abs(x[0] - p[0]) <= 2), msgs = five.reduce((a, x) => a + x[2], 0), norm = (P.reduce((a, x) => a + x[2], 0) / P.length) * five.length;
   return { min: p[0], viewers: p[1], diff: old ? p[1] - old[1] : null, msgs, busy: norm > 0 ? msgs / norm : null, game: [...s.games].reverse().find((g) => g.min <= p[0])?.name, clips: clipsOf(S, s).filter((c) => Math.abs(c.min - p[0]) <= 5), events: s.events.filter((e) => Math.abs((e.at - s.start) / MIN - p[0]) <= 5), after: near(0).length ? near(0).at(-1)[1] - p[1] : null };
+}
+
+/** Kijkers op YouTube tijdens een gemeten stream, of null als YouTube niet meeliep. */
+export function youtubeOf(s) {
+  const p = s.points.filter((x) => x[3] != null); if (p.length < 5) return null; const v = p.map((x) => x[3]), peak = Math.max(...v);
+  return { avg: v.reduce((a, b) => a + b, 0) / v.length, peak, peakMin: p[v.indexOf(peak)][0], msgs: s.ytMsgs || 0 };
+}
+/**
+ * De samenvatting na elke stream, in gewone taal. Volledig uit de cijfers berekend, dus zonder Claude en zonder verbruik.
+ * Geeft { head, parts: [[icoon, titel, regels]] }.
+ */
+export function story(S, s) {
+  const P = s.points, m = summary(s), n1 = (x) => x.toLocaleString('nl-NL', { maximumFractionDigits: x < 10 ? 1 : 0 }), nl0 = (x) => Math.round(x).toLocaleString('nl-NL'), avg = (a) => a.reduce((q, x) => q + x, 0) / (a.length || 1), V = (a, b) => avg(P.slice(a, b).map((p) => p[1])), C = (a, b) => avg(P.slice(a, b).map((p) => p[2])), N = P.length;
+  const good = [], look = [], back = [], other = [], early = P[0][0] <= 10, at = (i) => clock(s, P[Math.min(N - 1, Math.max(0, i))][0]);
+  // Verloop: het eerste halve uur is bijna altijd lager, dus dat staat los van de rest.
+  let head = `Je had gemiddeld ${n1(m.avg)} kijkers, met een piek van ${m.peak} om ${clock(s, m.peakMin)}.`;
+  if (!m.peak) head = 'Er zijn geen kijkers gemeten tijdens deze stream.'; else if (N >= 60) {
+    const cut = early ? 30 : 0, first = V(0, 30), rest = V(cut, N), third = (N - cut) / 3, mid = V(Math.round(cut + third), Math.round(cut + 2 * third)), end = V(Math.round(cut + 2 * third), N), begin = V(cut, Math.round(cut + third));
+    const how = end >= mid * 0.98 && end >= begin * 1.15 ? 'Je stream bleef groeien.' : end <= mid * 0.85 && end <= begin * 0.85 ? 'Je begon sterk, daarna werd het rustiger.' : mid >= begin * 1.12 && mid >= end * 1.12 ? 'Je was het sterkst in het midden van je stream.' : 'Je kijkers bleven redelijk gelijk.';
+    head = `${how} ${head}`; if (early && first < rest * 0.7) { head += ` Zonder het eerste half uur was dat ${n1(rest)}.`; look.push(`In het eerste half uur keken er ongeveer ${nl0(first)} mensen. Bewaar iets leuks voor later, of kondig je stream eerder aan.`); }
+  }
+  const older = allStreams(S).filter((x) => x.start < s.start), prev = S.streams.filter((x) => x.start < s.start && x.avg != null).slice(0, 5);
+  if (prev.length >= 2) { const a = avg(prev.map((x) => x.avg)), d = a ? pct(m.avg, a) : 0; if (d >= 5) good.push(`${d}% meer kijkers dan gemiddeld in je vorige ${prev.length} gemeten streams.`); else if (d <= -5) look.push(`${-d}% minder kijkers dan gemiddeld in je vorige ${prev.length} gemeten streams.`); }
+  const f = older.filter((x) => x.gained != null).slice(0, 5).map((x) => x.gained), g = m.gained;
+  if (g > 0) { const top = Math.max(...f, 0); good.push(`${g} ${g === 1 ? 'nieuwe volger' : 'nieuwe volgers'}${f.length >= 3 ? (g > top ? `, meer dan bij elk van je vorige ${f.length} streams` : `. In je vorige ${f.length} streams waren het er gemiddeld ${n1(avg(f))}`) : ''}.`); } else if (g != null && g < 0) look.push(`Je volgers gingen ${-g} omlaag tijdens de stream.`);
+  if (N >= 60 && m.msgs >= 60) { const a = C(0, N >> 1), b = C(N >> 1, N); if (b > a * 1.25) good.push(`Je chat werd drukker: van ${n1(a)} naar ${n1(b)} berichten per minuut in de tweede helft.`); else if (b < a * 0.75) look.push(`Je chat werd rustiger: van ${n1(a)} naar ${n1(b)} berichten per minuut in de tweede helft.`); }
+  const core = (s.top || []).reduce((a, x) => a + x[1], 0); if (m.msgs >= 50 && s.top?.length >= 3) good.push(`${m.chatters} mensen praatten mee. ${s.top.slice(0, 3).map((x) => x[0]).join(', ').replace(/, ([^,]*)$/, ' en $1')} het meest. Je top ${s.top.length} schreef ${Math.round((core / m.msgs) * 100)}% van de berichten.`);
+  // Grootste val binnen tien minuten, waarbij het daarna ook lager bleef.
+  if (N >= 25) { let d = 0, i0 = 0; for (let i = early ? 10 : 3; i + 10 < N - 3; i++) { const a = V(i - 2, i + 1), b = V(i + 7, i + 11); if (a - b > d) { d = a - b; i0 = i; } } const a = V(i0 - 2, i0 + 1); if (d >= 3 && d >= a * 0.25) look.push(`Tussen ${at(i0)} en ${at(i0 + 10)} zakte je van ongeveer ${nl0(a)} naar ${nl0(a - d)} kijkers. Kijk dat stukje even terug.`); }
+  if (N >= 60 && N - P.findIndex((p) => p[0] === m.peakMin) <= 10) look.push('Je stopte rond je hoogste punt. Ga de volgende keer op zo\'n moment nog even door, dan zie je of het verder groeit.');
+  if (N >= 15 && m.msgs >= 20) { let b = 0, i0 = 0; for (let i = 0; i + 5 <= N; i++) { const q = C(i, i + 5) * 5; if (q > b) { b = q; i0 = i; } } if (b > (m.msgs / N) * 5 * 1.6) back.push([P[i0][0], `${at(i0)} tot ${at(i0 + 5)}: de drukste chat, ${Math.round(b)} berichten in 5 minuten.`]); }
+  if (N >= 40) { let d = 0, i0 = 0; for (let i = early ? 10 : 0; i + 10 < N; i++) { const q = P[i + 10][1] - P[i][1]; if (q > d) { d = q; i0 = i; } } if (d >= 4) back.push([P[i0 + 5][0], `${at(i0)} tot ${at(i0 + 10)}: er kwamen ${d} kijkers bij.`]); }
+  for (const e of s.events.filter((x) => /raid/i.test(x.text)).slice(0, 2)) back.push([Math.round((e.at - s.start) / MIN), `${clock(s, (e.at - s.start) / MIN)}: ${e.text}`]);
+  const cl = clipsOf(S, s); if (cl.length) back.push([cl[0].min, cl.length === 1 ? `Er is 1 clip gemaakt, om ${clock(s, cl[0].min)}.` : `Er zijn ${cl.length} clips gemaakt, de eerste om ${clock(s, cl[0].min)}.`]);
+  const y = youtubeOf(s); if (y) other.push(`Op YouTube keken er gemiddeld ${n1(y.avg)} mensen mee, met een piek van ${y.peak} om ${clock(s, y.peakMin)}.${y.msgs ? ` Daar kwamen ${y.msgs} chatberichten binnen.` : ''}`);
+  if (s.from - s.start > 10 * MIN) other.push(`De hub ging pas ${Math.round((s.from - s.start) / MIN)} minuten na de start meten, dus het begin ontbreekt.`);
+  return { head, youtube: y, parts: [['heart', 'Wat goed ging', good], ['flag', 'Waar je op kunt letten', look], ['video-camera', 'Leuk om terug te kijken', back.sort((a, b) => a[0] - b[0])], ['youtube-logo', 'Verder', other.map((x) => [null, x])]].filter((p) => p[2].length) };
 }

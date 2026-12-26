@@ -67,3 +67,4 @@ select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem}
 
 .strs{min-height:0}.strm{flex-wrap:wrap;gap:.6rem 1.2rem}.strm>.grow{flex:1 1 100%}.svs{flex-direction:row;gap:1rem;margin-left:auto}.strs>.pan{flex:1;min-height:15rem}.strs>.seg{align-self:flex-start;flex:none}
 .vnav{display:none}.view:has(.spin) .vnav:not([hidden]){display:grid}
+.srvs{display:grid;grid-template-columns:auto 1fr 1fr;gap:.7rem 1.2rem}.srvs>:first-child{grid-column:1/-1}.srvs .svn{align-self:center}.srvh{flex-wrap:wrap}.srvh .in{width:100%;margin:0;font-size:16px}.pgrid{grid-template-columns:1fr}.pface{width:2.5rem;height:2.5rem}

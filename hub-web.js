@@ -1,5 +1,5 @@
 // Geeft de iPhone-versie dezelfde functies als de app op de pc. Gegevens staan op de telefoon en lopen via sync.js gelijk.
-import { Cloud, pick } from './ui/sync.js';
+import { Cloud, pick, servers } from './ui/sync.js';
 
 const K = (n) => 'hub:' + n;
 const get = (n) => { try { return JSON.parse(localStorage.getItem(K(n))); } catch { return null; } };
@@ -45,7 +45,7 @@ async function fetchDoc(rel) {
 }
 
 /* meldingen: de telefoon meldt zich aan bij de server, die stuurt ze op tijd */
-const PUSH0 = { stream: 60, other: 15, leads: '10:00', morning: '10:00', miles: true, previews: true }, unkey = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const PUSH0 = { stream: 60, other: 15, leads: '10:00', morning: '10:00', miles: true, previews: true, summary: true }, unkey = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const meld = async (body) => (await cloud.call('/functions/v1/meld', { method: 'POST', token: await cloud.token(), body })).json();
 const pushNow = () => ({ ...PUSH0, ...get('push')?.prefs }), tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const enroll = async (sub) => { const j = sub.toJSON(); await meld({ op: 'save', endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: tz(), prefs: pushNow() }); put('push', { ...get('push'), endpoint: j.endpoint, tz: tz() }); };
@@ -88,6 +88,7 @@ globalThis.hub = {
   cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); await globalThis.caches?.delete('voorbeelden'); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
   // Op de telefoon alleen afzender en onderwerp. De tekst blijft op de pc.
   wens: async (body) => (await cloud.call('/functions/v1/wens', { method: 'POST', token: await cloud.token(), body })).json(),
+  server: (op, a) => servers(cloud, op, a),
   mail: { state: async () => ({ on: false, items: [], ...get('mail'), email: '', error: '' }), onChange: () => {}, onAuth: () => {} },
   youtube: no, twitch: no, details: no, notify: no, win: no, capture: no, autostart: no, shortcut: no, open: no, reveal: no, text: no, link: no, unlink: no, pickBackdrop: no, pickCsv: () => new Promise((ok, bad) => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.csv,.txt,.tab,text/csv'; i.onchange = () => { const f = i.files[0]; if (!f) return ok(null); if (f.size > 5e6) return bad(new Error('Dit bestand is te groot')); f.text().then(ok, bad); }; i.oncancel = () => ok(null); i.click(); }), dragOut: no, pickFiles: async () => [], relOf: async () => [], missing: async () => [], shelfIdeas: no, pickRoot: no,
 };
