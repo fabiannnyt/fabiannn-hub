@@ -1,6 +1,8 @@
-// Telt mee hoe druk je Twitch-chat is, voor de streamcijfers. Zonder account, en berichten worden niet bewaard.
+// Leest je Twitch-chat mee, voor de streamcijfers en de pagina Stream. Zonder account, en berichten worden niet bewaard.
 const URL_IRC = 'wss://irc-ws.chat.twitch.tv:443';
 const un = (s = '') => s.replace(/\\([s:rn\\])/g, (_, c) => ({ s: ' ', ':': ';', r: '', n: ' ', '\\': '\\' })[c]);
+/** Het bericht zelf, achter de kanaalnaam. */
+const say = (rest) => { const i = rest.indexOf(' :'); return i < 0 ? '' : rest.slice(i + 2); };
 export class ChatCounter {
   constructor(onItem) { this.onItem = onItem; this.wait = 1000; }
   set(channel) { channel = (channel || '').toLowerCase(); if (channel === this.channel) return; this.channel = channel; clearTimeout(this.timer); const old = this.ws; this.ws = null; old?.close(); if (channel) this.connect(); }
@@ -19,7 +21,9 @@ export class ChatCounter {
     if (cmd === 'PING') this.ws?.send('PONG :tmi.twitch.tv');
     else if (cmd === 'RECONNECT') this.ws?.close();
     else if (cmd === '366') this.wait = 1000;
-    else if (cmd === 'USERNOTICE') this.onItem({ kind: 'event', text: un(tags['system-msg']) });
-    else if (cmd === 'PRIVMSG') this.onItem({ kind: 'msg', name: un(tags['display-name']) || rest.slice(1).split('!')[0], bits: +tags.bits || 0 });
+    else if (cmd === 'USERNOTICE') this.onItem({ kind: 'event', text: un(tags['system-msg']), tags, note: say(rest) });
+    else if (cmd === 'PRIVMSG') this.onItem({ kind: 'msg', name: un(tags['display-name']) || rest.slice(1).split('!')[0], bits: +tags.bits || 0, text: say(rest), tags });
+    else if (cmd === 'CLEARMSG') this.onItem({ kind: 'gone', id: tags['target-msg-id'] });
+    else if (cmd === 'CLEARCHAT') this.onItem({ kind: 'gone', user: tags['target-user-id'] || null, all: !tags['target-user-id'] });
   }
 }

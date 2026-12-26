@@ -1,8 +1,18 @@
 // Bewaart alleen de app zelf, zodat hij ook zonder internet opent. Gegevens gaan hier nooit langs.
-const V = 'hub-fb7e8e59f4';
-const FILES = ['./', 'web.css', 'boot.js', 'hub-web.js', 'manifest.webmanifest', 'ui/style.css', 'ui/app.js', 'ui/core.js', 'ui/icons.js', 'ui/stats.js', 'ui/chat.js', 'ui/ears.js', 'ui/sync.js', 'ui/when.js', 'ui/miles.js', 'ui/geld.js', 'ui/model.js', 'assets/inter.woff2', 'assets/backdrop.jpg', 'assets/avatar.png', 'assets/icon.png', 'assets/apple-icon.png'];
+const V = 'hub-32b2a0310f';
+const FILES = ['./', 'web.css', 'boot.js', 'hub-web.js', 'manifest.webmanifest', 'ui/style.css', 'ui/app.js', 'ui/core.js', 'ui/icons.js', 'ui/stats.js', 'ui/chat.js', 'ui/live.js', 'ui/ears.js', 'ui/sync.js', 'ui/when.js', 'ui/miles.js', 'ui/geld.js', 'ui/model.js', 'assets/inter.woff2', 'assets/backdrop.jpg', 'assets/avatar.png', 'assets/icon.png', 'assets/apple-icon.png'];
 addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
-addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith('hub-') && x !== V).map((x) => caches.delete(x)))).then(() => clients.claim())));
+addEventListener('activate', (e) => e.waitUntil(caches.keys().then(async (k) => {
+  const old = k.filter((x) => x.startsWith('hub-') && x !== V); await Promise.all(old.map((x) => caches.delete(x))); await clients.claim();
+  if (old.length) refresh(); // niet op wachten: een pagina kan pas opnieuw laden als deze versie actief is
+})));
+/** Een open hub vertellen dat er een nieuwe versie is. Die ververst zelf op een rustig moment. Antwoordt hij niet, dan is het een oude versie die dat nog niet kan en laden we hem opnieuw. */
+async function refresh() {
+  for (const c of await clients.matchAll({ type: 'window' })) {
+    const ok = await new Promise((r) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => r(true); c.postMessage({ fresh: V }, [port2]); setTimeout(() => r(false), 2500); });
+    if (!ok) await c.navigate?.(registration.scope).catch(() => {});
+  }
+}
 addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(V).then((c) => c.match(e.request, { ignoreSearch: true })).then((r) => r || fetch(e.request)));

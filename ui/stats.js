@@ -3,6 +3,7 @@ const MIN = 60000;
 const live = { msgs: 0, who: {}, ev: [] };
 /** Telt een chatbericht of gebeurtenis (sub, raid, bits) mee voor de lopende minuut. */
 export function tally(m) {
+  if (m.kind === 'gone') return;
   if (m.kind === 'event') live.ev.push({ at: Date.now(), text: m.text.slice(0, 140) });
   else { live.msgs++; live.who[m.name] = (live.who[m.name] || 0) + 1; if (m.bits) live.ev.push({ at: Date.now(), text: `${m.name} gaf ${m.bits} bits`, bits: m.bits }); }
 }

@@ -1,5 +1,6 @@
 import { $, h, svg, icon, nf, short, uid, pad, iso, dateNL, ago, countUp, big, type, lineChart, donut, toast, layer, closeLayer, sheet, segment, empty, reduced, motion } from './core.js';
 import { ChatCounter } from './chat.js';
+import { Live } from './live.js';
 import { canHear, hear, heard, hush } from './ears.js';
 import { CATS, shiftMonth, monthOf, sums, series as months, byCat, cents, readBank } from './geld.js';
 import { mile, nextMile } from './miles.js';
@@ -13,7 +14,7 @@ S.cache ??= {}; S.settings ??= {}; S.nexkern ??= {};
 for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks', 'previews']) S[k] ??= [];
 S.analyses ??= {}; S.nexkern.leads ??= []; S.nexkern.steps ??= [];
 let linked = await hub.linked(), cloud = await hub.cloud.state();
-const set = S.settings, chat = new ChatCounter(tally);
+const set = S.settings, chat = new ChatCounter((m) => { if (!PHONE) tally(m); stage.twitch(m); });
 let page = '', wasLive = !!S.cache.twitch?.live, muteUntilOff = false;
 
 function save(name) { hub.set(name, S[name]).catch(() => toast('Opslaan lukte niet')); chrome(); }
@@ -28,15 +29,15 @@ const EVT = { stream: ['Stream', '#8b5cf6'], video: ['Video', '#e42a6b'], nexker
 const PAGES = {
   overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], ideeen: ['Ideeën', 'lightbulb', ideeen], projecten: ['Projecten', 'kanban', projecten], taken: ['Taken', 'check-square', taken], voorbeelden: ['Voorbeelden', 'image', voorbeelden],
   _1: null,
-  streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], agenda: ['Agenda', 'calendar-blank', agenda],
-  alerts: ['Alerts', 'monitor-play', alertsPage], mail: ['Mail', 'envelope', mailPage],
+  live: ['Stream', 'broadcast', stagePage], streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], agenda: ['Agenda', 'calendar-blank', agenda],
+  mail: ['Mail', 'envelope', mailPage],
   _2: null,
   documenten: ['Documenten', 'folder', documenten], plank: ['Plank', 'archive', plank], nexkern: ['Nexkern', 'briefcase', nexkern], geld: ['Geld', 'wallet', geld],
   _3: 'end',
   instellingen: ['Instellingen', 'gear-six', instellingen],
 };
-const DOCK = PHONE ? ['overzicht', 'streams', 'agenda', 'taken', 'ideeen', 'talk'] : ['overzicht', '|', 'streams', 'agenda', 'taken', 'voorbeelden', 'youtube', 'ideeen', 'documenten', '|', 'talk', 'now', 'shield'], DOCK_MAX = PHONE ? 6 : 12;
-const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], alerts: [0, 'c-red'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
+const DOCK = PHONE ? ['overzicht', 'live', 'agenda', 'taken', 'voorbeelden', 'talk'] : ['overzicht', '|', 'live', 'streams', 'agenda', 'taken', 'voorbeelden', 'youtube', 'ideeen', 'documenten', '|', 'talk', 'now', 'shield'], DOCK_MAX = PHONE ? 6 : 13;
+const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], live: [0, 'c-red'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
 
 /* ---------- raamwerk ---------- */
 /** Taken van Nexkern en taken uit je mail zijn niet voor kijkers. */
@@ -61,17 +62,17 @@ function buildChrome() {
 /** Alle pagina's op de iPhone, omdat daar geen zijbalk past. */
 function moreMenu() {
   const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t));
-  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', voorbeelden: 'purple', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', alerts: 'red', nexkern: 'kern', projecten: 'teal', geld: 'green', plank: 'orange' }[id] || 'black', p[0], () => go(id))).map((b) => { if (toJudge().length && b.textContent === 'Voorbeelden') b.firstChild.append(h('span.n', {}, toJudge().length)); return b; }),
+  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', voorbeelden: 'purple', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', live: 'red', nexkern: 'kern', projecten: 'teal', geld: 'green', plank: 'orange' }[id] || 'black', p[0], () => go(id))).map((b) => { if (toJudge().length && b.textContent === 'Voorbeelden') b.firstChild.append(h('span.n', {}, toJudge().length)); return b; }),
     it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)), it('pencil-simple', 'black', 'Dock vullen', editDock))));
 }
 /* ---------- dock zelf vullen ---------- */
 let dockEdit = false, dockHeld = false;
 /** Wat er in de dock staat, per apparaat. Onbekende en dubbele knoppen vallen weg. */
-const dockList = () => { const seen = new Set(), l = (Array.isArray(set.dock) ? set.dock : DOCK).filter((id) => DOCK_LOOK[id] && !(PHONE && (id === '|' || id === 'now')) && (id === '|' || (!seen.has(id) && seen.add(id)))); return l.length ? l : DOCK; };
+const dockList = () => { const seen = new Set(), l = (Array.isArray(set.dock) ? set.dock : DOCK).map((id) => (id === 'alerts' ? 'live' : id)).filter((id) => DOCK_LOOK[id] && !(PHONE && (id === '|' || id === 'now')) && (id === '|' || (!seen.has(id) && seen.add(id)))); return l.length ? l : DOCK; };
 const dockName = (id) => DOCK_LOOK[id][2] || PAGES[id][0], dockIcon = (id) => DOCK_LOOK[id][0] || PAGES[id][1], dockItems = () => [...$('#dock').querySelectorAll('[data-k]')].sort((a, b) => a.style.order - b.style.order);
 function dockNode(id, i) {
   const st = `--d:${i};order:${i}`, l = dockName(id), run = { talk, zoek: palette, licht: theme, shield: () => { muteUntilOff = tw().live && set.streamMode; streamMode(!set.streamMode); } }[id];
-  if (id === '|') return h('span.sp', { style: st, 'data-k': id }); if (id === 'now') return h('button', { id: 'now', 'data-k': id, style: st, onclick: () => go('streams') });
+  if (id === '|') return h('span.sp', { style: st, 'data-k': id }); if (id === 'now') return h('button', { id: 'now', 'data-k': id, style: st, onclick: () => go('live') });
   return h('button.d', { class: DOCK_LOOK[id][1], id: run ? id : null, 'data-k': id, 'data-p': run ? null : id, 'data-l': l, 'aria-label': l, style: st, onclick: (e) => { hop(e.currentTarget); run ? run(e) : go(id); } }, icon(dockIcon(id)), id === 'overzicht' && icon(dockIcon(id)));
 }
 function fillDock() { const D = $('#dock'); D.querySelectorAll('[data-k]').forEach((x) => x.remove()); D.prepend(...dockList().map(dockNode)); if (dockEdit) dockMarks(); }
@@ -859,27 +860,77 @@ function linkClaude() {
     extra: h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.dim', {}, 'Eénmalig, ongeveer een minuut. Het makkelijkst op je pc.'), step(1, h('button.pill.sm', { onclick: () => web('https://claude.ai/code/routines') }, 'Open je taken bij Claude', icon('arrow-up-right'))), step(2, 'Open ', B('Wens uit de Fabiannn Hub'), ' en kies in het menu naast de naam ', B('Edit'), '.'), step(3, 'Klik bij Trigger op het plusje en kies ', B('API'), '.'), step(4, 'Klik op ', B('Generate token'), ', kopieer de token, plak hem hierboven en klik op Opslaan. Je ziet hem maar één keer.'), h('div.dim', { style: 'font-size:.8rem' }, 'Deel de token met niemand, ook niet in een chat. Met deze token kan de hub alleen deze ene taak starten.')),
     save: async (v) => { try { await hub.wens({ op: 'link', key: v.key.trim() }); toast('Claude is gekoppeld'); if (page === 'instellingen') render(undefined, false); askBar.focus(); } catch (e) { toast(plain(e)); linkClaude(); } } });
 }
-/* ---------- Sound Alerts ---------- */
+/* ---------- streampagina ---------- */
 const FEED = 'https://dashboard.soundalerts.com/popout';
-let googled = null;
-/** De Activity Feed van Sound Alerts. Zij hebben geen koppeling voor apps, wel dit losse venster, dus dat staat er in zijn geheel. */
-function alertsPage() {
-  if (PHONE) return { body: h('div.card.pop', { style: 'display:flex;flex-direction:column;align-items:center;gap:1rem;text-align:center;padding:2.2rem 1.4rem' }, h('span.ic.c-red', { style: 'width:4rem;height:4rem;font-size:1.9rem' }, icon('monitor-play')), h('b', { style: 'font-size:1.15rem' }, 'Video shares goedkeuren'), h('div.dim', { style: 'line-height:1.5;max-width:20rem' }, 'Je lijst van Sound Alerts opent boven op de hub. Log daar in met Twitch. Klaar? Tik linksboven om terug te gaan.'), h('button.pill.w', { onclick: () => web(FEED) }, 'Open Sound Alerts', icon('arrow-up-right'))) };
-  const wait = h('div.empty', {}, icon('monitor-play'), h('div', {}, 'Sound Alerts laden')), box = h('div.board', {}, wait), where = h('span.dim.cut', { style: 'font-size:.78rem' }); let v = null, dead = false;
-  const own = (c) => h('button.pill' + c, { onclick: () => hub.alerts.outside().then(() => toast('Je lijst opent in je eigen browser')) }, 'Open in eigen browser', icon('arrow-up-right'));
+const stage = new Live(); let googled = null, liveTab = 'chat';
+/** Het venster met video shares van Sound Alerts. Zij hebben geen koppeling voor apps, wel dit losse venster, dus dat staat er in zijn geheel. */
+function sharePane() {
+  if (PHONE) return { box: h('div.empty', {}, icon('monitor-play'), h('b', {}, 'Video shares goedkeuren'), h('div', { style: 'line-height:1.5;max-width:20rem' }, 'Je lijst van Sound Alerts opent boven op de hub. Log daar in met Twitch. Klaar? Tik linksboven om terug te gaan.'), h('button.pill.w', { style: 'margin-top:.8rem', onclick: () => web(FEED) }, 'Open Sound Alerts', icon('arrow-up-right'))) };
+  const wait = h('div.empty', {}, icon('monitor-play'), h('div', {}, 'Sound Alerts laden')), box = h('div.sa', {}, wait); let v = null, dead = false;
+  const out = () => hub.alerts.outside().then(() => toast('Je lijst opent in je eigen browser'));
   // Google weigert inloggen in een ingebouwd venster. Uitleggen wat wel werkt in plaats van hun foutpagina te laten zien.
-  googled = () => { if (!box.isConnected) return; v?.classList.remove('in'); wait.hidden = false; wait.replaceChildren(icon('warning'), h('b', {}, 'Google laat inloggen hier niet toe'), h('div', { style: 'max-width:27rem;line-height:1.5' }, 'Kies op de volgende pagina Login with Twitch en vul daar je Twitch-naam en wachtwoord in. Log je liever met Google in, open de lijst dan in je eigen browser.'), h('div.row', { style: 'margin-top:.9rem' }, h('button.pill.w', { onclick: load }, 'Inloggen met Twitch'), own(''))); };
-  const hint = !localStorage.alertsHint && h('div.row.boardhint', {}, icon('twitch-logo'), h('span.grow', {}, 'Eerste keer? Kies ', h('b', {}, 'Login with Twitch'), '. Inloggen met Google werkt alleen in je eigen browser.'), h('button.faint', { 'aria-label': 'Tip sluiten', onclick: () => { localStorage.alertsHint = 1; hint.remove(); } }, icon('x')));
+  googled = () => { if (!box.isConnected) return; v?.classList.remove('in'); wait.hidden = false; wait.replaceChildren(icon('warning'), h('b', {}, 'Google laat inloggen hier niet toe'), h('div', { style: 'max-width:27rem;line-height:1.5' }, 'Kies op de volgende pagina Login with Twitch en vul daar je Twitch-naam en wachtwoord in. Log je liever met Google in, open de lijst dan in je eigen browser.'), h('div.row', { style: 'margin-top:.9rem;flex-wrap:wrap;justify-content:center' }, h('button.pill.w', { onclick: load }, 'Inloggen met Twitch'), h('button.pill', { onclick: out }, 'Open in eigen browser', icon('arrow-up-right')))); };
   const bad = () => { v?.classList.remove('in'); wait.hidden = false; wait.replaceChildren(icon('warning'), h('b', {}, 'Sound Alerts laadt niet'), h('div', {}, 'Kijk of je internet hebt en probeer het opnieuw.'), h('button.pill.w', { style: 'margin-top:.8rem', onclick: load }, 'Opnieuw')); };
   async function load() {
     const src = await hub.alerts.home(); if (dead) return; v?.remove(); wait.hidden = false; wait.replaceChildren(icon('monitor-play'), h('div', {}, 'Sound Alerts laden'));
     const w = (v = document.createElement('webview')); w.partition = 'persist:soundalerts'; w.setAttribute('allowpopups', ''); w.src = src;
-    const site = () => { try { where.textContent = new URL(w.getURL()).host; } catch { /* nog niet klaar */ } };
-    w.addEventListener('did-navigate', site); w.addEventListener('dom-ready', () => { if (w !== v) return; site(); wait.hidden = true; w.classList.add('in'); });
+    w.addEventListener('dom-ready', () => { if (w !== v) return; wait.hidden = true; w.classList.add('in'); });
     w.addEventListener('did-fail-load', (e) => { if (w === v && e.isMainFrame && e.errorCode !== -3) bad(); }); w.addEventListener('render-process-gone', () => w === v && bad()); box.append(w);
   }
-  load(); cleanup = () => { dead = true; };
-  return { tools: [h('button.pill', { onclick: load, title: 'Opnieuw laden' }, icon('arrow-clockwise'), 'Ververs')], body: [h('div.row.boardbar', {}, icon('link'), where, h('span.grow'), own('.sm'), h('button.pill.sm', { onclick: () => hub.alerts.forget().then(() => { toast('Uitgelogd bij Sound Alerts in de hub'); load(); }) }, 'Uitloggen')), hint, box] };
+  load(); return { box, load, out, stop: () => { dead = true; }, forget: () => hub.alerts.forget().then(() => { toast('Uitgelogd bij Sound Alerts in de hub'); load(); }) };
+}
+/** Stand van de verbindingen. Op de iPhone komt die van de pc. */
+const stLinks = () => (PHONE ? S.stage?.links : stage.links) || {};
+const ytLive = () => { const y = stLinks().yt; return y?.state === 'ok' && y.live ? y : null; };
+const stale = () => PHONE && !!tw().live && Date.now() - (S.stage?.at || 0) > 3 * 6e4;
+function stagePage() {
+  const share = PHONE && liveTab !== 'shares' ? { box: h('div') } : sharePane(), num = () => h('span.num'), v = { dot: h('span.dot'), st: h('b'), up: h('span.dim.num'), what: h('div.dim.cut'), n: h('div.big'), tw: num(), yt: num(), open: h('span.tag'), ytAt: h('button.vs', { onclick: () => !PHONE && !stLinks().yt?.on && linksSheet() }) };
+  const chatNone = h('div.empty', {}, icon('chat-circle-dots'), h('b', {}, 'Nog geen berichten'), h('div', {}, 'Zodra er iemand iets zegt, zie je het hier.')), alertNone = h('div.empty', {}, icon('bell'), h('b', {}, 'Nog geen alerts'), h('div', {}, 'Volgers, subs, bits, raids en kanaalpunten komen hier binnen.'));
+  let shown = null; const mark = (ic, c) => h('i', { style: 'color:' + c }, icon(ic));
+  v.twAt = h('span.vs', {}, mark('twitch-logo', '#a970ff'), v.tw); v.ytAt.append(mark('youtube-logo', '#ff4e45'), v.yt);
+  const paint = () => {
+    const t = tw(), y = ytLive(), on = !!t.live || !!y, all = (t.live ? t.viewers || 0 : 0) + (y?.viewers || 0), yl = stLinks().yt;
+    v.dot.className = 'dot' + (on ? ' live' : ''); v.dot.style.setProperty('--c', on ? '#ff3b5c' : '#8d8791'); v.st.textContent = on ? 'Live' : 'Offline'; v.up.textContent = t.live ? span(upMs(t) / 6e4) : ''; v.what.textContent = on ? [t.title, t.game].filter(Boolean).join(', ') : 'Je kijkers komen hier zodra je live bent';
+    if (on ? all !== shown : shown !== '-') { if (on) { v.n.replaceChildren(); countUp(v.n, all, nf, 600); shown = all; } else { v.n.textContent = '0'; shown = '-'; } }
+    v.tw.textContent = t.live ? nf(t.viewers || 0) : 'uit'; v.yt.textContent = y ? (y.viewers == null ? 'live' : nf(y.viewers)) : yl?.on ? (yl.state === 'fout' ? 'fout' : 'uit') : PHONE ? 'uit' : 'koppelen'; v.ytAt.title = yl?.why || 'YouTube'; const n = stage.open(); v.open.textContent = n; v.open.hidden = !n; if (old) old.hidden = !stale();
+  };
+  const old = PHONE && h('div.row.boardhint', {}, icon('warning'), h('span.grow', {}, 'Je pc stuurt niets door. Staat de hub daar open? De Twitch-chat werkt wel.'));
+  const pane = (cls, title, kids, ...tools) => h('div.card.pan.pop.' + cls, {}, h('div.row.panh', {}, h('h3.grow', {}, title), ...tools), kids), rb = (ic, l, f) => h('button.rb.sm', { title: l, 'aria-label': l, onclick: f }, icon(ic));
+  const panes = {
+    chat: () => pane('pan-chat', 'Chat', stage.chatPane(chatNone)), alerts: () => pane('pan-al', ['Alerts', v.open], stage.alertPane(alertNone), rb('trash', 'Lijst leegmaken', () => { const back = stage.alerts; stage.clear(); render(undefined, false); toast('Alerts leeggemaakt', { label: 'Terug', run: () => { stage.alerts = [...stage.alerts, ...back].slice(0, 60); stage.keep(); refresh('live'); } }); })),
+    shares: () => pane('pan-sa', 'Video shares', share.box, ...(PHONE ? [] : [rb('arrow-clockwise', 'Opnieuw laden', () => share.load()), rb('arrow-up-right', 'Openen in eigen browser', () => share.out()), rb('door-open', 'Uitloggen bij Sound Alerts', () => share.forget())])),
+  };
+  const top = h('div.card.mag.pop.strm', {}, h('div.grow', {}, h('div.row', {}, v.dot, v.st, v.up), v.what), h('div.svn', {}, v.n, h('span.dim', {}, 'kijkers')), h('div.svs', {}, v.twAt, v.ytAt));
+  const body = h('div.strs', {}, old, top, PHONE ? [segment([['chat', 'Chat'], ['alerts', 'Alerts'], ['shares', 'Video shares']], liveTab, (x) => { liveTab = x; render(undefined, false); }), panes[liveTab]()] : h('div.spans', {}, panes.chat(), panes.alerts(), panes.shares()));
+  stage.onChange = () => { paint(); shareStage(); }; paint(); const tick = setInterval(paint, 5000); if (PHONE) chat.set(set.twitch);
+  cleanup = () => { clearInterval(tick); share.stop?.(); stage.onChange = shareStage; if (PHONE) chat.set(''); }; return { tools: PHONE ? [] : [h('button.pill', { onclick: linksSheet }, icon('plugs'), 'Koppelingen')], body };
+}
+/** De iPhone krijgt van de pc wat hij zelf niet kan ophalen: YouTube-chat, alerts en de stand van de verbindingen. */
+let shareT = null;
+function shareStage() {
+  if (PHONE || shareT) return; shareT = setTimeout(() => { shareT = null; const on = !!tw().live || !!ytLive(); hub.stage.share({ at: Math.floor(Date.now() / 6e4) * 6e4 * on, links: stage.links, alerts: stage.alerts.slice(0, 40), chat: stage.chat.filter((m) => m.p === 'youtube').slice(-40) }); }, 3000);
+}
+/** Op de iPhone: wat de pc stuurde naast de eigen Twitch-chat zetten. */
+function stageIn() { const s = S.stage; if (!PHONE || !s) return; stage.links = s.links; for (const a of [...(s.alerts || [])].reverse()) stage.alert(a); for (const m of s.chat || []) stage.say(m); stage.onChange(); }
+/** Sleutels gaan rechtstreeks naar Windows en komen niet terug op het scherm. */
+function linksSheet() {
+  const box = h('div.body', { style: 'display:flex;flex-direction:column;gap:.9rem' }), W = { ok: ['Verbonden', '#4fd08a'], wacht: ['Verbinden', '#ffb340'], fout: ['Lukt niet', '#ff5c6c'], uit: ['Niet gekoppeld', '#8d8791'] };
+  const step = (n, ...k) => h('div', { style: 'display:flex;gap:.7rem' }, h('span.ic.c-black', { style: 'width:1.6rem;height:1.6rem;font-size:.76rem;font-weight:700' }, n), h('div.grow', { style: 'line-height:1.5' }, ...k));
+  const link = (u, l) => h('button.pill.sm', { onclick: () => web(u) }, l, icon('arrow-up-right'));
+  const part = (k, ic, c, name, why, steps) => {
+    const s = stage.links?.[k] || {}, [w, col] = W[s.state] || W.uit, inp = h('input.in', { type: 'password', autocomplete: 'off', placeholder: 'Plak hier je sleutel', 'aria-label': 'Sleutel voor ' + name }), ok = async () => { try { stage.links = await hub.stage.link(k, inp.value); inp.value = ''; draw(); } catch (e) { toast(plain(e)); } }; inp.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+    return h('div.card', { style: 'flex:none', 'data-link': k }, h('div.row', {}, h('span.ic.c-' + c, {}, icon(ic)), h('div.grow', {}, h('div', { style: 'font-weight:620' }, name), h('div.dim', { style: 'font-size:.8rem' }, s.why || why)), h('span.tag', {}, h('span.dot', { style: '--c:' + col }), w)),
+      s.on && s.state !== 'fout' ? h('div', { style: 'margin-top:.7rem' }, h('button.pill.sm', { onclick: async () => { stage.links = await hub.stage.unlink(k); draw(); } }, 'Ontkoppelen')) : h('div', { style: 'display:flex;flex-direction:column;gap:.6rem;margin-top:.9rem' }, ...steps.map((x, i) => step(i + 1, ...x)), h('div.row', {}, inp, h('button.pill.w', { onclick: ok }, 'Koppelen'))));
+  };
+  let was = ''; const draw = (force = true) => {
+    const now = JSON.stringify([stage.links, linked]); if (!force && (now === was || box.contains(document.activeElement) && document.activeElement.value)) return; was = now; const t = stage.links?.tw || {}, full = linked && t.points !== false;
+    box.replaceChildren(h('div.card', { style: 'flex:none', 'data-link': 'tw' }, h('div.row', {}, h('span.ic.c-purple', {}, icon('twitch-logo')), h('div.grow', {}, h('div', { style: 'font-weight:620' }, 'Twitch'), h('div.dim', { style: 'font-size:.8rem' }, !linked ? 'Chat, subs, bits en raids werken al. Koppel voor volgers en kanaalpunten.' : full ? 'Chat, volgers, subs, bits, raids en kanaalpunten' : 'Alles werkt, behalve kanaalpunten. Koppel één keer opnieuw, dan mag de hub die ook lezen.')), full ? h('span.tag', {}, h('span.dot', { style: '--c:' + (W[t.state] || W.uit)[1] }), (W[t.state] || W.uit)[0]) : h('button.pill.w', { onclick: linkTwitch }, linked ? 'Opnieuw koppelen' : 'Koppelen'))),
+      part('se', 'chat-circle-dots', 'blue', 'StreamElements', 'YouTube-chat en donaties erbij', [[link('https://streamelements.com/dashboard/account/channels', 'Open StreamElements')], ['Zet ', h('b', {}, 'Show secrets'), ' aan bij je kanaal en kopieer de ', h('b', {}, 'JWT Token'), '. Doe dit niet als je live bent met je scherm in beeld.'], ['Plak hem hieronder. Laat hem aan niemand zien, ook niet aan Claude.']]),
+      part('yt', 'youtube-logo', 'red', 'YouTube', 'Je live kijkers op YouTube', [[link('https://console.cloud.google.com/apis/library/youtube.googleapis.com', 'Open Google Cloud'), ' en zet de YouTube Data API v3 aan, in hetzelfde project als je Gmail.'], [link('https://console.cloud.google.com/apis/credentials', 'Open Inloggegevens'), ' en kies Inloggegevens maken, API-sleutel.'], ['Beperk hem tot de YouTube Data API v3 en plak hem hieronder.']]),
+      h('div.dim', { style: 'font-size:.8rem;line-height:1.5' }, 'Je sleutels staan versleuteld op deze pc, buiten Claude Docs. TikTok heeft geen officiële koppeling voor je chat en kijkers, dus die ontbreekt hier.'));
+  };
+  draw(); layer(h('div.sheet', { role: 'dialog', 'aria-label': 'Koppelingen' }, h('header', {}, 'Koppelingen', h('button.rb', { onclick: closeLayer, 'aria-label': 'Sluiten' }, icon('x'))), box, h('footer', {}, h('button.pill.w', { onclick: closeLayer }, 'Klaar'))));
+  const t = setInterval(() => (box.isConnected ? draw(false) : clearInterval(t)), 500);
 }
 /* ---------- voorbeelden ---------- */
 const last = (p) => p.versions.at(-1), taskFor = (p) => S.tasks.find((t) => t.id === p.task), hidP = (p) => !p.versions?.length || hid(taskFor(p));
@@ -929,7 +980,7 @@ function openPreview(id) {
     } catch (e) { return /Koppel Claude/.test(e.message) ? 'los' : plain(e); }
   }
   async function judge(state) {
-    await heard(); const v = ver(); if (!v) return closeLayer(); Object.assign(v, { state, comment: state === 'nee' ? draft.trim() : '', decidedAt: Date.now(), told: false }); no = false; save('previews'); re(); paint();
+    await heard(); const v = ver(); if (!v) return closeLayer(); Object.assign(v, { state, comment: draft.trim(), decidedAt: Date.now(), told: false }); no = false; save('previews'); re(); paint();
     const r = await tell(), t = taskFor(get() || {}), name = state === 'ja' ? 'Goedgekeurd' : 'Afgekeurd';
     if (r !== true) return toast(r === 'los' ? `${name} en bewaard. Claude is nog niet gekoppeld.` : `${name} en bewaard. ${r}`, r === 'los' && { label: 'Koppelen', run: linkClaude });
     toast(state === 'ja' ? 'Goedgekeurd, Claude weet het' : 'Afgekeurd, Claude maakt een nieuwe versie', state === 'ja' && t && !t.done && { label: 'Taak afvinken', run: () => { put('tasks', t.id, { done: true }); save('tasks'); re(); } });
@@ -937,18 +988,18 @@ function openPreview(id) {
   function paint() {
     const p = get(), v = ver(); if (!v) return closeLayer(); const newest = last(p).id === vid, t = taskFor(p);
     const pick = h('select.in', { 'aria-label': 'Hoort bij taak', onchange: (e) => { get().task = e.target.value; save('previews'); re(); } }, h('option', { value: '' }, 'Geen taak'), S.tasks.filter((x) => !hid(x) && (!x.done || x.id === p.task)).map((x) => h('option', { value: x.id }, x.title))); pick.value = t ? p.task : '';
-    const box = h('textarea.in', { rows: 3, placeholder: 'Wat moet er anders?', 'aria-label': 'Opmerking voor Claude', oninput: () => (draft = box.value) }); box.value = draft;
+    const box = h('textarea.in', { rows: 3, placeholder: no ? 'Wat moet er anders?' : 'Bijvoorbeeld je keuze, of wat er anders moet', 'aria-label': 'Opmerking voor Claude', oninput: () => (draft = box.value) }); box.value = draft;
     side.replaceChildren(...[
       p.versions.length > 1 && h('div.f', {}, h('label', {}, 'Versie'), h('div.opts', {}, [...p.versions].reverse().map((x) => h('button', { class: x.id === vid ? 'on' : '', onclick: () => { vid = x.id; fi = 0; no = false; draft = ''; paint(); draw(); } }, x.id.slice(1))))),
       h('div.row', {}, judged(v, !newest), h('span.dim', { style: 'font-size:.78rem' }, ago(v.at))),
       v.note && h('div.f', {}, h('label', {}, 'Van Claude'), h('div.sel', { style: 'white-space:pre-wrap;line-height:1.5' }, v.note)),
-      v.state === 'nee' && v.comment && h('div.f', {}, h('label', {}, 'Jouw opmerking'), h('div.sel', { style: 'white-space:pre-wrap;line-height:1.5' }, v.comment)),
-      no && h('div.f', {}, h('label', {}, 'Opmerking (mag leeg blijven)'), h('div.saybox.klein', {}, box, canHear && micFor(box, () => (draft = box.value)))),
+      v.state !== 'wacht' && v.comment && h('div.f', {}, h('label', {}, 'Jouw opmerking'), h('div.sel', { style: 'white-space:pre-wrap;line-height:1.5' }, v.comment)),
+      (no || (v.state === 'wacht' && newest)) && h('div.f', {}, h('label', {}, 'Opmerking (mag leeg blijven)'), h('div.saybox.klein', {}, box, canHear && micFor(box, () => (draft = box.value)))),
       h('div.f', {}, h('label', {}, 'Hoort bij taak'), pick),
       v.state !== 'wacht' && newest && !v.told && h('div.card', {}, h('div.dim', { style: 'font-size:.82rem;margin-bottom:.6rem' }, 'Claude heeft dit oordeel nog niet binnen.'), h('button.pill.sm', { onclick: async (e) => { const b = e.currentTarget; b.disabled = true; const r = await tell(); b.disabled = false; if (r === 'los') linkClaude(); else toast(r === true ? 'Claude weet het' : r); } }, icon('sparkle'), 'Stuur naar Claude')),
     ].filter(Boolean));
     foot.replaceChildren(...[...(!newest ? [h('button.pill.w', { onclick: () => { vid = last(get()).id; fi = 0; paint(); draw(); } }, 'Naar de nieuwste versie')] : no ? [h('button.pill.w.bad', { onclick: () => judge('nee') }, icon('x'), 'Afkeuren'), h('button.pill', { onclick: () => { no = false; paint(); } }, 'Terug')]
-      : [v.state !== 'ja' && h('button.pill.w.good', { onclick: () => judge('ja') }, icon('check'), 'Goedkeuren'), h('button.pill', { onclick: () => { no = true; draft = v.comment || ''; paint(); side.querySelector('textarea').focus(); } }, icon('x'), v.state === 'nee' ? 'Aanpassen' : 'Afkeuren')]), h('span.grow'), !no && h('button.rb', { 'aria-label': 'Voorbeeld verwijderen', title: 'Verwijderen', onclick: () => { closeLayer(); drop('previews', get(), 'Voorbeeld', 'voorbeelden', 'taken'); } }, icon('trash'))].filter(Boolean));
+      : [v.state !== 'ja' && h('button.pill.w.good', { onclick: () => { if (v.state !== 'wacht') draft = ''; judge('ja'); } }, icon('check'), 'Goedkeuren'), h('button.pill', { onclick: () => { no = true; draft ||= v.comment || ''; paint(); side.querySelector('textarea').focus(); } }, icon('x'), v.state === 'nee' ? 'Aanpassen' : 'Afkeuren')]), h('span.grow'), !no && h('button.rb', { 'aria-label': 'Voorbeeld verwijderen', title: 'Verwijderen', onclick: () => { closeLayer(); drop('previews', get(), 'Voorbeeld', 'voorbeelden', 'taken'); } }, icon('trash'))].filter(Boolean));
   }
   layer(h('div.sheet.look', { role: 'dialog', 'aria-label': get().title }, h('div.lside', {}, h('header', {}, h('span', {}, get().title), h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), side, foot), h('div.lmain', {}, stage, strip))); paint(); draw();
 }
@@ -1149,18 +1200,18 @@ async function pull(force) {
   await Promise.all(jobs); hub.set('cache', S.cache); checkMiles();
   if (linked && (force || !S.twitch?.followAt || Date.now() - (S.twitch?.at || 0) > 15 * 6e4)) await hub.details(set.twitch).then((d) => { S.twitch = d; hub.set('twitch', d); if (keepVideos(S)) hub.set('history', S.history); }).catch(async () => { linked = await hub.linked(); });
   if (Date.now() - tw().at < 9e4) { const done = record(S, tw()); if (done) { hub.notify('Je stream is verwerkt', `Gemiddeld ${nf(done.avg)} kijkers, piek ${nf(done.peak)}`); setTimeout(() => pull(true), 6 * 6e4); } }
-  const live = !!tw().live; if (!live) muteUntilOff = false;
+  stage.onChange(); const live = !!tw().live; if (!live) muteUntilOff = false;
   if (live && !wasLive) hub.notify('Je bent live', tw().title || '');
   if (set.autoStreamMode && live && !set.streamMode && !muteUntilOff) { set.autoOn = true; streamMode(true, true); toast('Je bent live, dus streammodus staat aan'); }
   if (!live && wasLive && set.autoOn) { set.autoOn = false; streamMode(false, true); }
   wasLive = live;
   if (JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]) !== old && !$('#layer').children.length) refresh('overzicht', 'youtube', 'streams', 'ideeen'); else if (live && !$('#layer').children.length) refresh('overzicht', 'streams'); else chrome();
 }
-hub.onData((name, value) => { if (name === 'previews' && value) newPreviews(value); if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (name === 'mail') { mail = { email: '', error: '', ...value }; if (page === 'mail' || page === 'vandaag') refresh(page); return; } if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if (PHONE && name === 'cache') checkMiles(); if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input, #ask textarea')) render(undefined, false); });
+hub.onData((name, value) => { if (name === 'previews' && value) newPreviews(value); if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (name === 'stage') { S.stage = value; stageIn(); return; } if (PHONE && page === 'live' && name !== 'settings') { S[name] = value; if (name === 'cache') { checkMiles(); stage.onChange(); } return; } if (PHONE && name === 'twitch') linked = true; if (name === 'mail') { mail = { email: '', error: '', ...value }; if (page === 'mail' || page === 'vandaag') refresh(page); return; } if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if (PHONE && name === 'cache') checkMiles(); if ((name !== 'cache' || PHONE) && page && page !== 'live' && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input, #ask textarea')) render(undefined, false); });
 hub.mail.onChange((m) => { mail = m; if (page === 'mail' && mailOpen) chrome(); else if (!$('#layer').children.length) refresh('mail', 'vandaag'); });
 hub.mail.onAuth(async (r) => { mail = await hub.mail.state(); closeLayer(); toast(r.ok ? 'Gmail is gekoppeld' : 'Koppelen lukte niet: ' + r.why); refresh('mail', 'vandaag', 'instellingen'); });
 hub.cloud.onChange((s) => { cloud = s; if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); });
-hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok ? 'Twitch is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (r.ok) { await pull(true); render(undefined, false); } });
+hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok ? 'Twitch is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (r.ok) { await pull(true); if (page === 'live') linksSheet(); else render(undefined, false); } });
 hub.onTray(() => { set.trayTold = true; save('settings'); });
 
 document.documentElement.classList.toggle('dark', set.theme === 'dark');
@@ -1178,8 +1229,10 @@ addEventListener('resize', chrome); document.fonts.ready.then(chrome);
 if (!PHONE) { chat.set(set.twitch); pull(); setInterval(pull, 60000); }
 if (!PHONE && !set.shortcut && !set.asked) setTimeout(() => { set.asked = true; save('settings'); toast('Wil je de hub op je bureaublad?', { label: 'Ja, graag', run: makeShortcut }); }, 4500);
 navigator.serviceWorker?.addEventListener('message', (e) => { if (PHONE && e.data?.open) openTo(e.data.open); });
-if (!PHONE) { hub.onOpen(openTo); hub.alerts.onGoogle(() => googled?.()); }
+if (!PHONE) { hub.onOpen(openTo); hub.alerts.onGoogle(() => googled?.()); hub.stage.on((m) => stage.pc(m)); hub.stage.state().then((x) => stage.pc({ t: 'state', state: x })); stage.onChange = shareStage; } else stageIn();
 const prepTurn = () => { if (!cloud.on || cloud.status === 'gelijk') prepare(); };
 setTimeout(checkMiles, 6000); setTimeout(firstShelf, 9000); setInterval(firstShelf, 60000);
 setTimeout(prepTurn, PHONE ? 12000 : 5000); setInterval(prepTurn, 30 * 6e4);
-export { chat };
+/** Voor het verversen op de iPhone: waar je bent, en of je ergens midden in zit. */
+const here = () => page, busyNow = () => !!($('#layer').children.length || dockEdit || document.querySelector('.fly,.draft') || [...document.querySelectorAll('#ask textarea,#view input,#view textarea')].some((x) => x === document.activeElement || (x.tagName === 'TEXTAREA' && x.value)));
+export { chat, here, busyNow };

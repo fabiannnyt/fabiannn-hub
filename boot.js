@@ -1,12 +1,18 @@
 import { cloud, begin } from './hub-web.js';
 const $ = (s) => document.querySelector(s), door = $('#door');
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+let app = null, fresh = false;
+/** Een webapp op je beginscherm blijft dagen in het geheugen. Daarom kijkt hij zelf of er een nieuwe versie is, en ververst als je niets aan het doen bent. */
+function renew() { if (!fresh) return; if (app?.busyNow()) return setTimeout(renew, 2000); if (app) history.replaceState(null, '', '#' + app.here()); location.reload(); }
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
+  const sw = navigator.serviceWorker; sw.addEventListener('message', (e) => { if (!e.data?.fresh) return; e.ports[0]?.postMessage(1); if (!fresh) { fresh = true; renew(); } });
+  sw.register('sw.js').then((r) => { let at = Date.now(); const look = () => { if (document.visibilityState !== 'visible' || Date.now() - at < 30e3) return; at = Date.now(); r.update().catch(() => {}); }; document.addEventListener('visibilitychange', look); addEventListener('pageshow', look); setInterval(look, 5 * 60e3); }).catch(() => {});
+}
 document.documentElement.classList.add('dark');
 
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 async function open() {
   door.classList.add('gone'); setTimeout(() => door.replaceChildren(), 450);
-  await import('./ui/app.js'); for (const id of ['#panel', '#dock']) $(id).hidden = false; dispatchEvent(new Event('resize')); begin();
+  app = await import('./ui/app.js'); for (const id of ['#panel', '#dock']) $(id).hidden = false; dispatchEvent(new Event('resize')); begin();
 }
 function login() {
   door.innerHTML = `<form class="lock2"><img src="assets/icon.png" alt=""><h1>Fabiannn Hub</h1><p id="hint"></p>
