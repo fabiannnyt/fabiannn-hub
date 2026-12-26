@@ -861,10 +861,15 @@ function linkClaude() {
 }
 /* ---------- Sound Alerts ---------- */
 const FEED = 'https://dashboard.soundalerts.com/popout';
+let googled = null;
 /** De Activity Feed van Sound Alerts. Zij hebben geen koppeling voor apps, wel dit losse venster, dus dat staat er in zijn geheel. */
 function alertsPage() {
   if (PHONE) return { body: h('div.card.pop', { style: 'display:flex;flex-direction:column;align-items:center;gap:1rem;text-align:center;padding:2.2rem 1.4rem' }, h('span.ic.c-red', { style: 'width:4rem;height:4rem;font-size:1.9rem' }, icon('monitor-play')), h('b', { style: 'font-size:1.15rem' }, 'Video shares goedkeuren'), h('div.dim', { style: 'line-height:1.5;max-width:20rem' }, 'Je lijst van Sound Alerts opent boven op de hub. Log daar in met Twitch. Klaar? Tik linksboven om terug te gaan.'), h('button.pill.w', { onclick: () => web(FEED) }, 'Open Sound Alerts', icon('arrow-up-right'))) };
   const wait = h('div.empty', {}, icon('monitor-play'), h('div', {}, 'Sound Alerts laden')), box = h('div.board', {}, wait), where = h('span.dim.cut', { style: 'font-size:.78rem' }); let v = null, dead = false;
+  const own = (c) => h('button.pill' + c, { onclick: () => hub.alerts.outside().then(() => toast('Je lijst opent in je eigen browser')) }, 'Open in eigen browser', icon('arrow-up-right'));
+  // Google weigert inloggen in een ingebouwd venster. Uitleggen wat wel werkt in plaats van hun foutpagina te laten zien.
+  googled = () => { if (!box.isConnected) return; v?.classList.remove('in'); wait.hidden = false; wait.replaceChildren(icon('warning'), h('b', {}, 'Google laat inloggen hier niet toe'), h('div', { style: 'max-width:27rem;line-height:1.5' }, 'Kies op de volgende pagina Login with Twitch en vul daar je Twitch-naam en wachtwoord in. Log je liever met Google in, open de lijst dan in je eigen browser.'), h('div.row', { style: 'margin-top:.9rem' }, h('button.pill.w', { onclick: load }, 'Inloggen met Twitch'), own(''))); };
+  const hint = !localStorage.alertsHint && h('div.row.boardhint', {}, icon('twitch-logo'), h('span.grow', {}, 'Eerste keer? Kies ', h('b', {}, 'Login with Twitch'), '. Inloggen met Google werkt alleen in je eigen browser.'), h('button.faint', { 'aria-label': 'Tip sluiten', onclick: () => { localStorage.alertsHint = 1; hint.remove(); } }, icon('x')));
   const bad = () => { v?.classList.remove('in'); wait.hidden = false; wait.replaceChildren(icon('warning'), h('b', {}, 'Sound Alerts laadt niet'), h('div', {}, 'Kijk of je internet hebt en probeer het opnieuw.'), h('button.pill.w', { style: 'margin-top:.8rem', onclick: load }, 'Opnieuw')); };
   async function load() {
     const src = await hub.alerts.home(); if (dead) return; v?.remove(); wait.hidden = false; wait.replaceChildren(icon('monitor-play'), h('div', {}, 'Sound Alerts laden'));
@@ -874,7 +879,7 @@ function alertsPage() {
     w.addEventListener('did-fail-load', (e) => { if (w === v && e.isMainFrame && e.errorCode !== -3) bad(); }); w.addEventListener('render-process-gone', () => w === v && bad()); box.append(w);
   }
   load(); cleanup = () => { dead = true; };
-  return { tools: [h('button.pill', { onclick: load, title: 'Opnieuw laden' }, icon('arrow-clockwise'), 'Ververs')], body: [h('div.row.boardbar', {}, icon('link'), where, h('span.grow'), h('button.pill.sm', { onclick: () => web(FEED) }, 'Open in browser', icon('arrow-up-right')), h('button.pill.sm', { onclick: () => hub.alerts.forget().then(() => { toast('Uitgelogd bij Sound Alerts in de hub'); load(); }) }, 'Uitloggen')), box] };
+  return { tools: [h('button.pill', { onclick: load, title: 'Opnieuw laden' }, icon('arrow-clockwise'), 'Ververs')], body: [h('div.row.boardbar', {}, icon('link'), where, h('span.grow'), own('.sm'), h('button.pill.sm', { onclick: () => hub.alerts.forget().then(() => { toast('Uitgelogd bij Sound Alerts in de hub'); load(); }) }, 'Uitloggen')), hint, box] };
 }
 /* ---------- voorbeelden ---------- */
 const last = (p) => p.versions.at(-1), taskFor = (p) => S.tasks.find((t) => t.id === p.task), hidP = (p) => !p.versions?.length || hid(taskFor(p));
@@ -1173,7 +1178,7 @@ addEventListener('resize', chrome); document.fonts.ready.then(chrome);
 if (!PHONE) { chat.set(set.twitch); pull(); setInterval(pull, 60000); }
 if (!PHONE && !set.shortcut && !set.asked) setTimeout(() => { set.asked = true; save('settings'); toast('Wil je de hub op je bureaublad?', { label: 'Ja, graag', run: makeShortcut }); }, 4500);
 navigator.serviceWorker?.addEventListener('message', (e) => { if (PHONE && e.data?.open) openTo(e.data.open); });
-if (!PHONE) hub.onOpen(openTo);
+if (!PHONE) { hub.onOpen(openTo); hub.alerts.onGoogle(() => googled?.()); }
 const prepTurn = () => { if (!cloud.on || cloud.status === 'gelijk') prepare(); };
 setTimeout(checkMiles, 6000); setTimeout(firstShelf, 9000); setInterval(firstShelf, 60000);
 setTimeout(prepTurn, PHONE ? 12000 : 5000); setInterval(prepTurn, 30 * 6e4);
