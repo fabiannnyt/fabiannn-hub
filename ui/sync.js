@@ -51,8 +51,8 @@ export class Cloud {
   get session() { return this.state.session; }
   keep() { this.store.set(this.state); }
   say(s) { if (s !== this.status) { this.status = s; this.onState(s); } }
-  async call(path, { method = 'GET', body, token, headers = {}, raw } = {}) {
-    const r = await this.http(CLOUD_URL + path, { method, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)), headers: { apikey: CLOUD_KEY, ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(raw ? {} : { 'Content-Type': 'application/json' }), ...headers }, signal: AbortSignal.timeout(raw ? 120000 : 20000) });
+  async call(path, { method = 'GET', body, token, headers = {}, raw, slow } = {}) {
+    const r = await this.http(CLOUD_URL + path, { method, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)), headers: { apikey: CLOUD_KEY, ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(raw ? {} : { 'Content-Type': 'application/json' }), ...headers }, signal: AbortSignal.timeout(raw || slow ? 120000 : 20000) });
     if (!r.ok) { const t = await r.text(); let why = t; try { const j = JSON.parse(t); why = j.fout || j.msg || j.error_description || j.message || t; } catch {} throw Object.assign(new Error(why), { status: r.status }); }
     return r;
   }
@@ -103,7 +103,7 @@ export class Cloud {
   }
   /* bestanden: alleen op verzoek, in een afgeschermde map */
   async upload(id, bytes, type) { await this.call(`/storage/v1/object/docs/${this.session.uid}/${id}`, { method: 'POST', token: await this.token(), raw: bytes, headers: { 'Content-Type': type || 'application/octet-stream', 'x-upsert': 'true' } }); }
-  async download(id) { return (await this.call(`/storage/v1/object/authenticated/docs/${this.session.uid}/${id}`, { token: await this.token() })).blob(); }
+  async download(id) { return (await this.call(`/storage/v1/object/authenticated/docs/${this.session.uid}/${id}`, { token: await this.token(), slow: true })).blob(); }
   async discard(ids) { if (ids.length) await this.call('/storage/v1/object/docs', { method: 'DELETE', token: await this.token(), body: { prefixes: ids.map((i) => `${this.session.uid}/${i}`) } }); }
 }
 /** Instellingen die voor beide apparaten gelden. Thema, streammodus en snelkoppeling blijven per apparaat. */

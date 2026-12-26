@@ -4,7 +4,7 @@ import { Cloud, pick } from './ui/sync.js';
 const K = (n) => 'hub:' + n;
 const get = (n) => { try { return JSON.parse(localStorage.getItem(K(n))); } catch { return null; } };
 const put = (n, v) => { try { localStorage.setItem(K(n), JSON.stringify(v)); } catch { /* vol geheugen: de pc heeft alles nog */ } };
-const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses', 'money', 'shelf', 'asks'];
+const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses', 'money', 'shelf', 'asks', 'previews'];
 const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history', 'mail'];
 let onData = () => {}, onState = () => {}, timer = null, fast = 0;
 
@@ -65,9 +65,17 @@ const push = {
   async check() { if (!push.on()) return; const s = await (await sw()).getSubscription(); if (!s) return push.start(); if (s.endpoint !== get('push').endpoint || tz() !== get('push').tz) await enroll(s); },
 };
 
+/* voorbeelden: één keer ophalen en op de telefoon bewaren */
+const shown = new Map();
+async function media(id) {
+  if (shown.has(id)) return shown.get(id); const c = await globalThis.caches?.open('voorbeelden').catch(() => null), key = './media/' + id; let r = await c?.match(key);
+  if (!r) { r = new Response(await cloud.download(id)); await c?.put(key, r.clone()).catch(() => {}); for (const k of (await c?.keys() || []).slice(0, -40)) await c.delete(k); }
+  const url = URL.createObjectURL(await r.blob()); shown.set(id, url); return url;
+}
+
 const no = async () => null;
 globalThis.hub = {
-  phone: true, push,
+  phone: true, push, media,
   async all() {
     const d = Object.fromEntries([...BOTH, ...TAKE].map((n) => [n, get(n)]));
     if (d.live?.off) d.live = null; d.settings ??= {}; if (!d.settings.theme) d.settings.theme = 'dark'; return d;
@@ -77,7 +85,7 @@ globalThis.hub = {
   list: async (r) => list(r), recent: async (n) => files().list.filter((f) => DOC.test(f[0])).slice(0, n || 12).map(item),
   search: async (q) => { const w = q.toLowerCase().split(/\s+/); return files().list.filter((f) => w.every((x) => f[0].toLowerCase().includes(x))).slice(0, 60).map(item); },
   fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
-  cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
+  cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); await globalThis.caches?.delete('voorbeelden'); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
   // Op de telefoon alleen afzender en onderwerp. De tekst blijft op de pc.
   wens: async (body) => (await cloud.call('/functions/v1/wens', { method: 'POST', token: await cloud.token(), body })).json(),
   mail: { state: async () => ({ on: false, items: [], ...get('mail'), email: '', error: '' }), onChange: () => {}, onAuth: () => {} },

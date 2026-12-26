@@ -57,7 +57,10 @@ input,textarea,select,.in{font-size:16px!important}
 #head>.seg{flex:1 1 auto}#head>.seg button{flex:1;padding-left:.5rem;padding-right:.5rem;font-size:.84rem}#head:has(.tod){column-gap:.4rem}#head>.tod{order:2;width:2.3rem;height:2.3rem;padding:0;justify-content:center;font-variant-numeric:tabular-nums;border:1.5px solid rgba(255,255,255,.35)}#head>.nav{width:2.1rem;height:2.3rem;background:none;order:2}
 .tg{height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 11.6rem)}.th .todos{max-height:9rem}.th:has(.loose){max-height:15rem;overflow:auto}
 .tg{padding-bottom:5.5rem}.hrs span{right:.3rem}
-select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem!important}
+select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem}
 #dock .d{width:2.72rem;height:2.72rem;font-size:1.3rem}.talk .say{min-height:8rem}.mbars{height:9.5rem;gap:.1rem}.mbars small{font-size:.6rem}
 #head>.seg:has(button:nth-of-type(3)){max-width:100%}.pbox{padding:2rem 1.6rem}.sheet footer{flex-wrap:wrap}
 #dock{justify-content:space-around;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none}#dock .dslot{width:2.72rem;height:2.72rem}.tray{bottom:calc(env(safe-area-inset-bottom)*.55 + 5.7rem);width:auto;left:.8rem;right:.8rem;translate:none;max-height:calc(100dvh - 9rem);overflow:auto}.titems{grid-template-columns:repeat(4,1fr);gap:.9rem .2rem}.tray .pill.sm{padding:0 .8rem}
+.sheet.look{left:0;flex-direction:column;top:calc(env(safe-area-inset-top) + .6rem);max-height:none}.look .lside{display:contents}.look header{order:0}.look .lmain{order:1;flex:0 0 42dvh}.look .body{order:2;padding-top:.9rem}.look footer{order:3}.look:focus-within .lmain{flex-basis:24dvh}
+.all .ic{position:relative}.all .n,#more .n{position:absolute;right:-.2rem;top:-.2rem;min-width:1.2rem;height:1.2rem;border-radius:1rem;background:#ff3b5c;color:#fff;font-size:.7rem;font-weight:700;display:grid;place-items:center;padding:0 .3rem}
+.ask{flex:none;height:3rem;margin:0 .8rem .7rem;min-width:0}.ain{min-height:3rem;border-radius:1.5rem;padding:.3rem .35rem .3rem 1rem}.ain>svg{margin-bottom:.65rem}.ask textarea{height:2.35rem}.am,.as{width:2.35rem;height:2.35rem;font-size:1.2rem}.look select.in{width:100%}

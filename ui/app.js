@@ -9,7 +9,7 @@ import { record, summary, facts, series, clipsOf, tally, clock, span, upMs, keep
 const PHONE = !!hub.phone;
 const S = await hub.all();
 S.cache ??= {}; S.settings ??= {}; S.nexkern ??= {};
-for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks']) S[k] ??= [];
+for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks', 'previews']) S[k] ??= [];
 S.analyses ??= {}; S.nexkern.leads ??= []; S.nexkern.steps ??= [];
 let linked = await hub.linked(), cloud = await hub.cloud.state();
 const set = S.settings, chat = new ChatCounter(tally);
@@ -25,7 +25,7 @@ const STAGES = [['idee', 'Idee', '#ffb340'], ['uitwerken', 'Uitwerken', '#5aa7ff
 const TYPES = { youtube: ['YouTube', 'youtube-logo', 'pink'], tiktok: ['TikTok', 'tiktok-logo', 'black'], stream: ['Stream', 'broadcast', 'purple'] };
 const EVT = { stream: ['Stream', '#8b5cf6'], video: ['Video', '#e42a6b'], nexkern: ['Nexkern', '#e2551f'], anders: ['Anders', '#2672ee'] };
 const PAGES = {
-  overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], ideeen: ['Ideeën', 'lightbulb', ideeen], projecten: ['Projecten', 'kanban', projecten], taken: ['Taken', 'check-square', taken],
+  overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], ideeen: ['Ideeën', 'lightbulb', ideeen], projecten: ['Projecten', 'kanban', projecten], taken: ['Taken', 'check-square', taken], voorbeelden: ['Voorbeelden', 'image', voorbeelden],
   _1: null,
   streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], agenda: ['Agenda', 'calendar-blank', agenda],
   mail: ['Mail', 'envelope', mailPage],
@@ -34,8 +34,8 @@ const PAGES = {
   _3: 'end',
   instellingen: ['Instellingen', 'gear-six', instellingen],
 };
-const DOCK = PHONE ? ['overzicht', 'streams', 'agenda', 'taken', 'ideeen', 'talk'] : ['overzicht', '|', 'streams', 'agenda', 'taken', 'youtube', 'ideeen', 'documenten', '|', 'talk', 'now', 'shield'], DOCK_MAX = PHONE ? 6 : 12;
-const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Praat met Claude'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
+const DOCK = PHONE ? ['overzicht', 'streams', 'agenda', 'taken', 'ideeen', 'talk'] : ['overzicht', '|', 'streams', 'agenda', 'taken', 'voorbeelden', 'youtube', 'ideeen', 'documenten', '|', 'talk', 'now', 'shield'], DOCK_MAX = PHONE ? 6 : 12;
+const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
 
 /* ---------- raamwerk ---------- */
 /** Taken van Nexkern en taken uit je mail zijn niet voor kijkers. */
@@ -44,7 +44,7 @@ const openTasks = () => S.tasks.filter((t) => !t.done && !hid(t));
 const waiting = () => S.projects.filter((p) => p.status === 'jij' && !p.archived && !(set.streamMode && p.group === 'bedrijf'));
 /** Zet gewijzigde velden terug op het item met dit id, ook als het bestand intussen van buitenaf is bijgewerkt. */
 const put = (coll, id, v) => { const it = S[coll].find((x) => x.id === id); if (it) Object.assign(it, v); else S[coll].unshift({ ...v, id }); };
-const badge = { taken: () => openTasks().length, projecten: () => waiting().length };
+const badge = { taken: () => openTasks().length, projecten: () => waiting().length, voorbeelden: () => toJudge().length };
 
 function buildChrome() {
   let n = 0;
@@ -60,7 +60,7 @@ function buildChrome() {
 /** Alle pagina's op de iPhone, omdat daar geen zijbalk past. */
 function moreMenu() {
   const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t));
-  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', nexkern: 'kern', projecten: 'teal', geld: 'green', plank: 'orange' }[id] || 'black', p[0], () => go(id))),
+  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', voorbeelden: 'purple', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', nexkern: 'kern', projecten: 'teal', geld: 'green', plank: 'orange' }[id] || 'black', p[0], () => go(id))).map((b) => { if (toJudge().length && b.textContent === 'Voorbeelden') b.firstChild.append(h('span.n', {}, toJudge().length)); return b; }),
     it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)), it('pencil-simple', 'black', 'Dock vullen', editDock))));
 }
 /* ---------- dock zelf vullen ---------- */
@@ -123,9 +123,10 @@ function chrome() {
     b.querySelectorAll('.bdg,.pip').forEach((x) => x.remove()); if (c) b.append(h('span.bdg', {}, c > 99 ? '99+' : c), h('span.pip'));
   }
   for (const b of document.querySelectorAll('#dock .d[data-p]')) { const c = badge[b.dataset.p]?.() || 0, o = b.querySelector('.n'); if (!c) o?.remove(); else if (o) o.textContent = c > 99 ? '99+' : c; else b.append(h('span.n', {}, c > 99 ? '99+' : c)); }
+  const more = $('#more'); if (more) { more.querySelector('.n')?.remove(); if (toJudge().length && !dockList().includes('voorbeelden')) more.append(h('span.n', {}, toJudge().length)); }
   const a = $(`#dock .d[data-p="${page}"]`), ind = $('#ind'); ind.style.opacity = a?.offsetWidth ? 1 : 0; if (a?.offsetWidth) ind.style.transform = `translateX(${a.offsetLeft + a.offsetWidth / 2 - ind.offsetWidth / 2}px)`;
   const t = tw(), sh = $('#shield'); if (sh) { sh.replaceChildren(icon(set.streamMode ? 'eye-slash' : 'eye')); sh.className = 'd ' + (set.streamMode ? 'c-red' : 'c-black'); sh.dataset.l = set.streamMode ? 'Streammodus staat aan' : 'Streammodus'; } $('#licht')?.replaceChildren(icon(set.theme === 'dark' ? 'sun' : 'moon'));
-  const next = nextEvent('stream');
+  askBar.paint(); const next = nextEvent('stream');
   $('#now')?.replaceChildren(h('span.ic', { class: t.live ? 'c-red live' : 'c-black' }, icon('broadcast')), h('span.grow', {}, h('div.t.cut', {}, t.live ? 'Je bent live' : 'Offline'), h('div.s.cut', {}, t.live ? t.title || '' : next ? `Volgende: ${dayName(next.date)} ${next.time || ''}` : 'Nog geen stream gepland')));
   if (dockEdit) dockMarks();
 }
@@ -143,12 +144,13 @@ function render(arg, fresh = true) {
   $('#head').classList.remove('leave'); view.classList.remove('leave');
   motion.still = !fresh; paintTheme();
   const { title = p[0], tools = [], body } = p[2](arg);
-  const h1 = h('h1', { 'aria-label': title }, title);
-  $('#head').replaceChildren(h('span.badge', {}, icon(p[1])), h1, h('span.grow'), ...tools.filter(Boolean),
+  const h1 = h('h1', { 'aria-label': title }, title), typing = document.activeElement === askBar.box;
+  $('#head').replaceChildren(h('span.badge', {}, icon(p[1])), h1, PHONE ? h('span.grow') : askBar.el, ...tools.filter(Boolean),
     h('button.rb', { 'aria-label': 'Zoeken (Ctrl K)', title: 'Zoeken (Ctrl K)', onclick: palette }, icon('magnifying-glass')),
     h('button.rb', { 'aria-label': 'Licht of donker', title: 'Licht of donker', onclick: theme }, icon(set.theme === 'dark' ? 'sun' : 'moon')),
-    h('button.rb', { 'aria-label': 'Meldingen', title: 'Meldingen', onclick: notices }, icon('bell'), waiting().length > 0 && h('span.pip')),
+    h('button.rb', { 'aria-label': 'Meldingen', title: 'Meldingen', onclick: notices }, icon('bell'), (waiting().length > 0 || toJudge().length > 0) && h('span.pip')),
     h('button', { 'aria-label': 'Instellingen', onclick: () => go('instellingen') }, h('img.ava', { src: 'assets/avatar.png', alt: '' })));
+  if (typing) askBar.box.focus(); askBar.paint();
   view.replaceChildren(...[body].flat(9).filter(Boolean)); requestAnimationFrame(() => requestAnimationFrame(() => (motion.still = false))); if (fresh) type(h1, title);
   if (!fresh) { view.querySelectorAll('.pop,.rise').forEach((e) => (e.style.animation = 'none')); view.scrollTop = top; } else view.scrollTop = 0;
   chrome();
@@ -207,7 +209,8 @@ function editTask(t, area = 'content') {
   const isNew = !t, now = TODAY(), mon = shiftDay(now, ((8 - weekdayOf(now)) % 7) || 7);
   const later = [['Morgen', shiftDay(now, 1)], ['Overmorgen', shiftDay(now, 2)], ['Maandag', mon]].filter((x, i, l) => l.findIndex((y) => y[1] === x[1]) === i && x[1] !== t?.due);
   const extra = !isNew && !t.done && h('div.f', {}, h('label', {}, 'Doorschuiven naar'), h('div.opts', {}, later.map(([l, day]) => h('button', { onclick: () => { closeLayer(); shiftTask(S.tasks.find((x) => x.id === t.id) || t, day); } }, l))));
-  sheet({ title: isNew ? 'Nieuwe taak' : 'Taak', value: t || { title: '', area, due: '', note: '' }, extra, after: 'due', fields: [{ key: 'title', label: 'Taak', ph: 'Wat moet er gebeuren?' }, { key: 'area', label: 'Bij', kind: 'opts', options: [['content', 'Content'], ['nexkern', 'Nexkern']] }, { key: 'due', label: 'Deadline', kind: 'date' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }],
+  const shows = isNew ? [] : previewsOf(t.id), more = (extra || shows.length > 0) && h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, extra, shows.length > 0 && h('div.f', {}, h('label', {}, 'Voorbeelden'), h('div', {}, shows.map((p) => previewLine(p)))));
+  sheet({ title: isNew ? 'Nieuwe taak' : 'Taak', value: t || { title: '', area, due: '', note: '' }, extra: more, after: 'due', fields: [{ key: 'title', label: 'Taak', ph: 'Wat moet er gebeuren?' }, { key: 'area', label: 'Bij', kind: 'opts', options: [['content', 'Content'], ['nexkern', 'Nexkern']] }, { key: 'due', label: 'Deadline', kind: 'date' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }],
     save: (v) => { if (isNew) S.tasks.unshift({ id: uid(), done: false, ...v }); else put('tasks', t.id, v); save('tasks'); refresh('taken', 'overzicht', 'nexkern', 'agenda', 'vandaag'); }, remove: isNew ? null : () => drop('tasks', t, 'Taak', 'taken', 'nexkern', 'agenda', 'vandaag') });
 }
 function editProject(p, group = 'content') {
@@ -311,10 +314,10 @@ function overzicht() {
   const ideas = (cls, d) => card(cls, d, 'Ideeën', 'ideeen', h('div.row', {}, big(ideasOpen), h('span.dim', { style: 'font-size:.78rem' }, 'in de maak')), bars(cls === 'blu' ? ideaRows : ideaRows.map((r, i) => [r[0], r[1], STAGES[i][2]])));
   const crm = card('blu', 2, 'Nexkern CRM', ['nexkern', { tab: 'crm' }], h('div.row', {}, big(open.reduce((a, l) => a + num(l.monthly), 0), euro), h('span.dim', { style: 'font-size:.78rem' }, 'per maand mogelijk')), N.leads.length ? bars(LEADS.slice(0, 4).map(([id, l], i) => { const x = N.leads.filter((q) => q.stage === id); return [l, x.length, BL[i], x.length ? euro(x.reduce((a, q) => a + num(q.monthly), 0)) : '']; })) : h('div.empty', { style: 'padding:.4rem;color:inherit' }, icon('handshake'), h('b', { style: 'color:inherit' }, 'Nog geen leads'), h('button.pill.sm', { style: 'background:#0c1c3a;color:#fff', onclick: (e) => { e.stopPropagation(); editLead(); } }, icon('plus'), 'Eerste lead')), mrr > 0 && h('div', { style: 'font-size:.78rem;font-weight:620;margin-top:.5rem' }, `Klanten: ${euro(mrr)} per maand`));
 
-  const todo = [...followUps().map((l) => ({ l })), ...waiting().filter((p) => !openTasks().some((x) => x.project === p.id)).map((p) => ({ p })), ...openTasks().sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).map((x) => ({ t: x }))];
+  const todo = [...toJudge().map((v) => ({ v })), ...followUps().map((l) => ({ l })), ...waiting().filter((p) => !openTasks().some((x) => x.project === p.id)).map((p) => ({ p })), ...openTasks().sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).map((x) => ({ t: x }))];
   const row = (cls, ic, t1, t2, btn, run) => h('div.line', {}, h('span.ic', { class: cls }, icon(ic)), h('div.grow', {}, h('div.t.cut', { title: t1 }, t1), h('div.s.cut', { title: t2 }, t2)), h('button.pill.w.sm', { onclick: run }, btn));
   const wait = h('div.card.pop', { style: '--d:3' }, h('div.row', {}, h('h3.grow', {}, 'Wacht op jou'), h('button.dim', { style: 'font-size:.78rem;font-weight:600', onclick: () => go('taken') }, `Alle ${todo.length}`)),
-    h('div', { style: 'flex:1;overflow:hidden;margin-top:.3rem' }, todo.length ? todo.slice(0, 5).map(({ l, p, t: x }) => l ? row('c-kern', 'phone', l.name, `${l.next || 'Opvolgen'}, ${dayName(l.nextDate)}`, 'Open', () => editLead(l)) : p ? row('c-' + p.color, p.icon, p.name, p.next, 'Open', () => editProject(p))
+    h('div', { style: 'flex:1;overflow:hidden;margin-top:.3rem' }, todo.length ? todo.slice(0, 5).map(({ l, p, v, t: x }) => v ? row('c-purple', 'image', v.title, last(v).id === 'v1' ? 'Voorbeeld van Claude' : `Versie ${last(v).id.slice(1)} van Claude`, 'Bekijk', () => openPreview(v.id)) : l ? row('c-kern', 'phone', l.name, `${l.next || 'Opvolgen'}, ${dayName(l.nextDate)}`, 'Open', () => editLead(l)) : p ? row('c-' + p.color, p.icon, p.name, p.next, 'Open', () => editProject(p))
       : row(x.area === 'nexkern' ? 'c-kern' : 'c-teal', x.area === 'nexkern' ? 'briefcase' : 'check-square', x.title, x.due ? 'Deadline ' + dayName(x.due) : x.area === 'nexkern' ? 'Nexkern' : 'Content', 'Klaar', () => { put('tasks', x.id, { done: true }); save('tasks'); refresh('overzicht'); toast('Afgevinkt', { label: 'Ongedaan maken', run: () => { put('tasks', x.id, { done: false }); save('tasks'); refresh('overzicht'); } }); })) : empty('check-square', 'Niets dat op je wacht')));
   const nDone = N.steps.filter((s) => s.done).length;
   const steps = card('ora', 4, 'Nexkern opstarten', ['nexkern', { tab: 'bedrijf' }], h('div.row', {}, h('div.big', {}, `${nDone} van ${N.steps.length}`), h('span.dim', { style: 'font-size:.78rem' }, 'stappen klaar')), h('div.bar', { style: 'margin:.55rem 0 .5rem;background:rgba(58,28,2,.17);flex:none' }, h('i', { style: `width:${(nDone / (N.steps.length || 1)) * 100}%;background:#3a1c02` })),
@@ -332,10 +335,10 @@ function menu(e, items) {
   const r = e.currentTarget.getBoundingClientRect(), m = h('div.menu', { style: `top:${r.bottom + 10}px;right:${Math.max(16, innerWidth - r.right - 40)}px` }, items); layer(m); m.querySelector('button')?.focus();
 }
 const mi = (ic, color, t, s, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + color }, icon(ic)), h('span.grow', {}, h('div', { style: 'font-weight:600' }, t), s && h('div.dim', { style: 'font-size:.75rem' }, s)));
-const addMenu = (e) => menu(e, [mi('lightbulb', 'green', 'Idee', 'Voor een video, TikTok of stream', () => editIdea()), mi('check-square', 'orange', 'Taak', null, () => editTask()), mi('calendar-blank', 'white', 'Inplannen', 'Stream, upload of afspraak', () => editEvent()), mi('briefcase', 'kern', 'Lead', 'Nieuw bedrijf voor Nexkern', () => editLead()), mi('kanban', 'blue', 'Project', null, () => editProject()), mi('microphone', 'black', 'Inspreken', 'Idee, taak of wens voor Claude', talk)]);
+const addMenu = (e) => menu(e, [mi('lightbulb', 'green', 'Idee', 'Voor een video, TikTok of stream', () => editIdea()), mi('check-square', 'orange', 'Taak', null, () => editTask()), mi('calendar-blank', 'white', 'Inplannen', 'Stream, upload of afspraak', () => editEvent()), mi('briefcase', 'kern', 'Lead', 'Nieuw bedrijf voor Nexkern', () => editLead()), mi('kanban', 'blue', 'Project', null, () => editProject()), mi('microphone', 'black', 'Inspreken', 'Een idee of taak', talk)]);
 function notices(e) {
   const l = waiting(), due = openTasks().filter((t) => t.due && t.due <= TODAY());
-  const items = [tw().live && mi('broadcast', 'red', 'Je bent live', tw().uptime, () => go('streams')), ...due.map((t) => mi('flag', 'orange', t.title, 'Deadline ' + dayName(t.due), () => go('taken'))), ...followUps().map((x) => mi('briefcase', 'kern', x.name, x.next || 'Opvolgen', () => editLead(x))), ...l.map((p) => mi(p.icon, p.color, p.name, p.next, () => editProject(p)))].filter(Boolean);
+  const items = [...toJudge().map((p) => mi('image', 'purple', p.title, 'Wacht op je oordeel', () => openPreview(p.id))), tw().live && mi('broadcast', 'red', 'Je bent live', tw().uptime, () => go('streams')), ...due.map((t) => mi('flag', 'orange', t.title, 'Deadline ' + dayName(t.due), () => go('taken'))), ...followUps().map((x) => mi('briefcase', 'kern', x.name, x.next || 'Opvolgen', () => editLead(x))), ...l.map((p) => mi(p.icon, p.color, p.name, p.next, () => editProject(p)))].filter(Boolean);
   menu(e, items.length ? items : [h('div', { style: 'padding:1rem;text-align:center' }, 'Je bent helemaal bij.')]);
 }
 
@@ -404,7 +407,7 @@ function projecten() {
 }
 
 /* ---------- taken ---------- */
-const taskRow = (t, i, after) => h('div.task.rise', { class: t.done ? 'done' : '', style: `--d:${i}`, onclick: () => editTask(t) }, tick(t, 'tasks', after), h('div.grow', {}, h('div.t', { style: 'font-weight:570' }, t.title), t.note && h('div.dim.cut', { style: 'font-size:.76rem' }, t.note)), t.project && S.projects.some((p) => p.id === t.project) && h('span.tag.wide', {}, S.projects.find((p) => p.id === t.project).name), t.due && h('span.tag', { style: !t.done && t.due < TODAY() ? 'background:#e5304a' : '' }, dayName(t.due)));
+const taskRow = (t, i, after) => h('div.task.rise', { class: t.done ? 'done' : '', style: `--d:${i}`, onclick: () => editTask(t) }, tick(t, 'tasks', after), h('div.grow', {}, h('div.t', { style: 'font-weight:570' }, t.title), t.note && h('div.dim.cut', { style: 'font-size:.76rem' }, t.note)), previewTag(t), t.project && S.projects.some((p) => p.id === t.project) && h('span.tag.wide', {}, S.projects.find((p) => p.id === t.project).name), t.due && h('span.tag', { style: !t.done && t.due < TODAY() ? 'background:#e5304a' : '' }, dayName(t.due)));
 const quick = (ph, add) => { const i = h('input', { placeholder: ph, 'aria-label': ph, onkeydown: (e) => { if (e.key === 'Enter') { e.stopPropagation(); go_(); } } }); const go_ = () => { const v = i.value.trim(); if (v) { add(v); } }; return h('div.quick', {}, i, h('button.pill.w', { onclick: go_ }, 'Toevoegen')); };
 function taken() {
   const col = (area, name, d) => { const l = S.tasks.filter((t) => t.area === area && !hid(t)), re = () => refresh('taken'); return h('div.card.pop', { style: `--d:${d}` }, h('div.row', { style: 'margin-bottom:.8rem' }, h('h3.grow', { style: 'font-size:1rem' }, name), h('span.dim.num', {}, `${l.filter((t) => t.done).length} van ${l.length} klaar`)), quick('Nieuwe taak', (v) => { S.tasks.unshift({ id: uid(), title: v, area, done: false }); save('tasks'); re(); setTimeout(() => document.querySelectorAll('.quick input')[d]?.focus(), 30); }), [...l.filter((t) => !t.done), ...l.filter((t) => t.done)].map((t, i) => taskRow(t, i, re)), !l.length && empty('check-square', 'Niets te doen')); };
@@ -809,12 +812,32 @@ function company() {
 
 /* ---------- praat met Claude ---------- */
 const plain = (e) => String(e?.message || e).replace(/^.*Error: /, '');
+/** Vaste balk bovenaan. Blijft staan als je van pagina wisselt, dus je tekst ook. */
+const askBar = (() => {
+  const box = h('textarea', { rows: 1, 'aria-label': 'Praat met Claude', placeholder: 'Praat met Claude', enterkeyhint: 'send', oninput: () => grow() }), Mic = PHONE && (globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition); let ears = null, busy = false;
+  const mic = h('button.am', { 'aria-label': 'Inspreken voor Claude', title: 'Inspreken', onclick: () => speak() }, icon('microphone')), send = h('button.as', { 'aria-label': 'Stuur naar Claude', title: 'Versturen (Enter)', onclick: () => go_() }, icon('arrow-up')), old = h('button.am.old', { 'aria-label': 'Eerder gestuurd', title: 'Eerder gestuurd', onclick: (e) => menu(e, [h('div.sec', { style: 'padding:0 .6rem' }, 'Eerder gestuurd'), ...S.asks.slice(0, 5).map((a) => h('div', { style: 'padding:.5rem .6rem' }, h('div.sel', { style: 'font-weight:570;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden' }, a.text), h('div.dim', { style: 'font-size:.75rem' }, ago(a.at))))]) }, icon('clock'));
+  const el = h('div.ask', { id: 'ask' }, h('div.ain', {}, icon('sparkle'), box, old, mic, send));
+  function grow() { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 180) + 'px'; el.classList.toggle('full', !!box.value.trim()); }
+  function speak() {
+    box.focus(); if (!Mic) return toast(DICT.replace('Tip: d', 'D').replace('Tip: t', 'T')); if (ears) return ears.stop();
+    const start = box.value ? box.value.trimEnd() + ' ' : ''; ears = new Mic(); ears.lang = 'nl-NL'; ears.continuous = true; ears.interimResults = true;
+    ears.onresult = (e) => { box.value = start + [...e.results].map((r) => r[0].transcript).join(''); grow(); }; ears.onerror = (e) => { if (e.error !== 'aborted' && e.error !== 'no-speech') toast('Dat lukt hier niet. ' + DICT); }; ears.onend = () => { ears = null; mic.classList.remove('on'); };
+    try { ears.start(); mic.classList.add('on'); } catch { ears = null; }
+  }
+  async function go_() {
+    const text = box.value.trim(); if (!text || busy) return box.focus(); ears?.abort(); busy = true; el.classList.add('busy');
+    try { await hub.wens({ op: 'send', text }); S.asks = [{ id: uid(), text, at: Date.now() }, ...S.asks].slice(0, 30); save('asks'); box.value = ''; grow(); box.blur(); toast('Onderweg naar Claude. Het antwoord komt in je project.'); }
+    catch (e) { const w = plain(e); if (/Koppel Claude/.test(w)) linkClaude(); else toast(/fetch|ERR_|Load failed/i.test(w) ? 'Geen internet. Je tekst staat er nog.' : w); } finally { busy = false; el.classList.remove('busy'); }
+  }
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go_(); } if (e.key === 'Escape') box.blur(); });
+  return { el, box, paint: () => { old.hidden = !S.asks.length || set.streamMode; }, focus: () => { box.focus(); grow(); } };
+})();
 let talkTo = 'idee', talkType = 'youtube', talkArea = 'content', talkDraft = '';
 /** Eerste zin wordt de titel, de rest komt bij de notities. */
 const splitIdea = (t) => { t = t.trim().replace(/\s+\n/g, '\n'); const m = /^(.{3,90}?[.!?])(?=\s|$)|^([^\n]{1,90})(?=\n|$)/.exec(t); let title = m ? m[0] : t.slice(0, 80).replace(/\s+\S*$/, ''); const note = t.slice(title.length).trim(); title = title.replace(/[.\s]+$/, '').trim() || t.slice(0, 80); return { title: title[0].toUpperCase() + title.slice(1), note }; };
-/** Eén plek om te typen of in te spreken: een idee, een taak of een wens voor Claude. */
+/** Snel een idee of taak typen of inspreken. */
 function talk() {
-  const box = h('textarea.in.say', { 'aria-label': 'Wat wil je kwijt?', placeholder: 'Zeg of typ het maar', oninput: () => (talkDraft = box.value) }), more = h('div'), foot = h('footer'); box.value = talkDraft; let linkedTo = null, ears = null;
+  const box = h('textarea.in.say', { 'aria-label': 'Wat wil je kwijt?', placeholder: 'Zeg of typ het maar', oninput: () => (talkDraft = box.value) }), more = h('div'), foot = h('footer'); box.value = talkDraft; let ears = null;
   const pills = (label, cur, opts, pick) => h('div.f', {}, h('label', {}, label), h('div.opts', {}, opts.map(([v, t]) => h('button', { class: v === cur ? 'on' : '', onclick: () => { pick(v); paint(); } }, t))));
   const mic = PHONE && (globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition), dot = mic && h('button.mic', { 'aria-label': 'Inspreken', onclick: () => listen() }, icon('microphone')), tip = h('div.dim', { style: 'font-size:.8rem' }, DICT);
   function listen() {
@@ -824,35 +847,96 @@ function talk() {
     try { ears.start(); dot.classList.add('on'); } catch { ears = null; }
   }
   const done = (text, undo) => { ears?.abort(); talkDraft = ''; closeLayer(); toast(text, undo && { label: 'Ongedaan maken', run: undo }); };
-  const ok = async (e) => {
-    const t = box.value.trim(); if (!t) { box.focus(); return toast('Zeg of typ eerst iets'); } const b = foot.querySelector('.w'), id = uid();
-    if (talkTo === 'claude') {
-      b.disabled = true; try { await hub.wens({ op: 'send', text: t }); } catch (x) { b.disabled = false; return toast(plain(x)); }
-      S.asks = [{ id, text: t, at: Date.now() }, ...S.asks].slice(0, 30); save('asks'); return done('Je wens is onderweg naar Claude. Het antwoord komt in je project.');
-    }
+  const ok = () => {
+    const t = box.value.trim(); if (!t) { box.focus(); return toast('Zeg of typ eerst iets'); } const id = uid();
     const { title, note } = splitIdea(t), coll = talkTo === 'idee' ? 'ideas' : 'tasks', re = () => { save(coll); refresh('ideeen', 'taken', 'overzicht', 'nexkern', 'agenda', 'vandaag'); };
     S[coll].unshift(talkTo === 'idee' ? { id, title, type: talkType, stage: 'idee', note, date: '' } : { id, title, area: talkArea, due: '', note, done: false }); re(); done(talkTo === 'idee' ? 'Je idee staat op het bord' : 'Je taak staat erop', () => { S[coll] = S[coll].filter((x) => x.id !== id); re(); });
   };
   const paint = () => {
-    more.replaceChildren(...(talkTo === 'idee' ? [pills('Voor', talkType, Object.entries(TYPES).map(([k, v]) => [k, v[0]]), (v) => (talkType = v))] : talkTo === 'taak' ? [set.streamMode ? h('div') : pills('Bij', talkArea, [['content', 'Content'], ['nexkern', 'Nexkern']], (v) => (talkArea = v))]
-      : [linkedTo === false ? h('div.card', {}, h('b', {}, 'Koppel Claude één keer'), h('div.dim', { style: 'margin:.4rem 0 .8rem' }, 'Daarna gaat je wens meteen naar je project. Je ideeën en taken werken nu al.'), h('button.pill.w', { onclick: linkClaude }, 'Koppelen'))
-        : linkedTo === true ? h('div.dim', { style: 'font-size:.8rem' }, 'Claude gaat er meteen mee aan de slag in je project. Elke wens gebruikt wat van je Claude-tegoed.') : h('div.dim', {}, linkedTo === null ? 'Even kijken of Claude gekoppeld is' : linkedTo),
-        !set.streamMode && S.asks.length > 0 && h('div', {}, h('div.sec', {}, 'Eerder gestuurd'), S.asks.slice(0, 4).map((a) => h('div.line', {}, h('div.grow', {}, h('div.cut', { style: 'font-weight:570' }, a.text), h('div.s', {}, ago(a.at))))))].filter(Boolean)));
-    foot.replaceChildren(h('button.pill.w', { disabled: talkTo === 'claude' && linkedTo !== true, onclick: ok }, icon(talkTo === 'claude' ? 'sparkle' : 'check'), { idee: 'Bewaar idee', taak: 'Bewaar taak', claude: 'Stuur naar Claude' }[talkTo]), h('button.pill', { onclick: () => { ears?.abort(); closeLayer(); } }, 'Annuleren'));
+    more.replaceChildren(...(talkTo === 'idee' ? [pills('Voor', talkType, Object.entries(TYPES).map(([k, v]) => [k, v[0]]), (v) => (talkType = v))] : [set.streamMode ? h('div') : pills('Bij', talkArea, [['content', 'Content'], ['nexkern', 'Nexkern']], (v) => (talkArea = v))]));
+    foot.replaceChildren(h('button.pill.w', { onclick: ok }, icon('check'), talkTo === 'idee' ? 'Bewaar idee' : 'Bewaar taak'), h('button.pill', { onclick: () => { ears?.abort(); closeLayer(); } }, 'Annuleren'));
   };
-  const look = () => hub.wens({ op: 'state' }).then((r) => (linkedTo = r.on), (e) => (linkedTo = /fetch|ERR_|Load failed/i.test(e.message) ? 'Geen verbinding met internet' : plain(e))).then(paint);
-  layer(h('div.sheet.talk', { role: 'dialog', 'aria-label': 'Vertel het maar', onkeydown: (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); if (!foot.querySelector('.w').disabled) ok(); } } }, h('header', {}, 'Vertel het maar', h('button.rb', { 'aria-label': 'Sluiten', onclick: () => { ears?.abort(); closeLayer(); } }, icon('x'))),
-    h('div.body', {}, segment([['idee', 'Idee'], ['taak', 'Taak'], ['claude', 'Voor Claude']], talkTo, (v) => { talkTo = v; paint(); box.focus(); }), h('div.saybox', {}, box, dot), tip, more), foot));
-  paint(); look(); box.focus();
+  layer(h('div.sheet.talk', { role: 'dialog', 'aria-label': 'Vertel het maar', onkeydown: (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); ok(); } } }, h('header', {}, 'Vertel het maar', h('button.rb', { 'aria-label': 'Sluiten', onclick: () => { ears?.abort(); closeLayer(); } }, icon('x'))),
+    h('div.body', {}, segment([['idee', 'Idee'], ['taak', 'Taak']], talkTo, (v) => { talkTo = v; paint(); box.focus(); }), h('div.saybox', {}, box, dot), tip, more), foot));
+  paint(); box.focus();
 }
 /** De sleutel gaat rechtstreeks naar je eigen server en komt nooit terug naar de app. */
 function linkClaude() {
   const step = (n, ...k) => h('div', { style: 'display:flex;gap:.8rem' }, h('span.ic.c-black', { style: 'width:1.7rem;height:1.7rem;font-size:.8rem;font-weight:700' }, n), h('div.grow', { style: 'line-height:1.5' }, ...k)), B = (t) => h('b', {}, t);
-  sheet({ title: 'Claude koppelen', value: { url: '', key: '' }, fields: [{ key: 'url', label: 'Fire URL', ph: 'https://api.anthropic.com/…/fire' }, { key: 'key', label: 'Token', kind: 'password', ph: 'sk-ant-oat01-…' }],
-    extra: h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.dim', {}, 'Eénmalig, een paar minuten. Het makkelijkst op je pc.'), step(1, h('button.pill.sm', { onclick: () => web('https://claude.ai/code/routines') }, 'Open je taken bij Claude', icon('arrow-up-right'))), step(2, 'Open ', B('Wens uit de Fabiannn Hub'), ' en kies in het menu naast de naam ', B('Edit'), '.'), step(3, 'Klik bij Trigger op het plusje en kies ', B('API'), '. Kopieer de ', B('Fire URL'), ' en plak hem hierboven.'), step(4, 'Klik op ', B('Generate token'), ', kopieer de token en plak hem ook hierboven. Je ziet hem maar één keer.'), h('div.dim', { style: 'font-size:.8rem' }, 'Deel de token met niemand, ook niet in een chat. Met deze token kan de hub alleen deze ene taak starten.')),
-    save: async (v) => { try { await hub.wens({ op: 'link', url: v.url.trim(), key: v.key.trim() }); toast('Claude is gekoppeld'); talkTo = 'claude'; if (page === 'instellingen') render(undefined, false); talk(); } catch (e) { toast(plain(e)); linkClaude(); } } });
+  sheet({ title: 'Claude koppelen', value: { key: '' }, fields: [{ key: 'key', label: 'Token', kind: 'password', ph: 'sk-ant-oat01-…' }],
+    extra: h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.dim', {}, 'Eénmalig, ongeveer een minuut. Het makkelijkst op je pc.'), step(1, h('button.pill.sm', { onclick: () => web('https://claude.ai/code/routines') }, 'Open je taken bij Claude', icon('arrow-up-right'))), step(2, 'Open ', B('Wens uit de Fabiannn Hub'), ' en kies in het menu naast de naam ', B('Edit'), '.'), step(3, 'Klik bij Trigger op het plusje en kies ', B('API'), '.'), step(4, 'Klik op ', B('Generate token'), ', kopieer de token, plak hem hierboven en klik op Opslaan. Je ziet hem maar één keer.'), h('div.dim', { style: 'font-size:.8rem' }, 'Deel de token met niemand, ook niet in een chat. Met deze token kan de hub alleen deze ene taak starten.')),
+    save: async (v) => { try { await hub.wens({ op: 'link', key: v.key.trim() }); toast('Claude is gekoppeld'); if (page === 'instellingen') render(undefined, false); askBar.focus(); } catch (e) { toast(plain(e)); linkClaude(); } } });
 }
-
+/* ---------- voorbeelden ---------- */
+const last = (p) => p.versions.at(-1), taskFor = (p) => S.tasks.find((t) => t.id === p.task), hidP = (p) => !p.versions?.length || hid(taskFor(p));
+const toJudge = () => S.previews.filter((p) => !hidP(p) && last(p).state === 'wacht'), previewsOf = (id) => S.previews.filter((p) => p.task === id && !hidP(p));
+const JUDGED = { wacht: ['Wacht op jou', 'jij'], ja: ['Goedgekeurd', 'klaar'], nee: ['Afgekeurd', 'nee'] }, MEDIA = { image: 'image', video: 'play', audio: 'file-audio', model: 'cube' };
+const judged = (v, old) => h('span.tag', { class: 'st-' + (old && v.state === 'wacht' ? 'pauze' : JUDGED[v.state][1]) }, h('span.dot'), old && v.state === 'wacht' ? 'Vervangen' : JUDGED[v.state][0]);
+const previewTag = (t) => { const l = previewsOf(t.id); if (!l.length) return null; const p = l.find((x) => last(x).state === 'wacht') || l[0]; return h('button.tag.ptag', { class: last(p).state === 'wacht' ? 'wait' : '', onclick: (e) => { e.stopPropagation(); openPreview(p.id); } }, icon('image'), last(p).state === 'wacht' ? 'Bekijk' : l.length > 1 ? l.length : 'Voorbeeld'); };
+/** Plaatje voor op een kaart. Zonder klein plaatje een pictogram. */
+function thumb(f) {
+  const el = h('div.thumb', { class: 'k-' + f.kind }, icon(MEDIA[f.kind] || 'file')), id = f.thumb || (f.kind === 'image' ? f.id : '');
+  if (id) hub.media(id).then((src) => el.prepend(h('img', { src, alt: '', draggable: false, onload: (e) => { el.classList.add('has'); e.target.classList.add('in'); }, onerror: (e) => e.target.remove() }))).catch(() => {}); return el;
+}
+const previewLine = (p) => h('button.task', { onclick: () => { closeLayer(); openPreview(p.id); } }, h('div.mini', {}, thumb(last(p).files[0])), h('div.grow.cut', { style: 'font-weight:600' }, p.title), judged(last(p)));
+function voorbeelden() {
+  const l = S.previews.filter((p) => !hidP(p)), wait = l.filter((p) => last(p).state === 'wacht'), rest = l.filter((p) => last(p).state !== 'wacht'); let d = 0;
+  const card = (p) => { const v = last(p), t = taskFor(p); return h('button.card.lift.pop.prev', { style: `--d:${Math.min(d++, 10)}`, onclick: () => openPreview(p.id) }, thumb(v.files[0]), v.files.length > 1 && h('span.tag.many', {}, v.files.length),
+    h('div.pin', {}, h('div.row', {}, h('b.grow.cut', {}, p.title), judged(v)), h('div.dim.cut', { style: 'font-size:.78rem' }, [p.versions.length > 1 && `Versie ${v.id.slice(1)}`, t?.title, ago(v.at)].filter(Boolean).join(' · ')), v.state === 'nee' && v.comment && h('div.cut', { style: 'font-size:.8rem;margin-top:.15rem' }, `“${v.comment}”`))); };
+  const grid = (x) => h('div.grid.g3', {}, x.map(card));
+  return { body: !l.length ? h('div.card', { style: 'min-height:22rem' }, empty('image', 'Nog geen voorbeelden', 'Vraag Claude om iets te maken. Het resultaat komt hier te staan, zodat je het kunt goedkeuren of afkeuren.'))
+    : [h('div.sec', {}, 'Wacht op jou', h('span.faint', {}, wait.length)), wait.length ? grid(wait) : h('div.dim', { style: 'padding:.4rem 0 1rem' }, 'Je hebt alles beoordeeld.'), rest.length > 0 && h('div.sec', {}, 'Beoordeeld', h('span.faint', {}, rest.length)), rest.length > 0 && grid(rest)] };
+}
+/** Nieuwe versies melden die binnenkomen terwijl de hub open is. */
+function newPreviews(now) {
+  const old = new Set(S.previews.flatMap((p) => p.versions.map((v) => p.id + v.id))), l = now.filter((p) => p.versions?.length && !hidP(p) && last(p).state === 'wacht' && !old.has(p.id + last(p).id)); if (!l.length) return;
+  const t = l.length > 1 ? `${l.length} nieuwe voorbeelden` : `Nieuw voorbeeld: ${l[0].title}`; toast(t, { label: 'Bekijk', run: () => (l.length > 1 ? go('voorbeelden') : openPreview(l[0].id)) }); hub.notify('Claude heeft iets klaarstaan', t);
+}
+function openPreview(id) {
+  const get = () => S.previews.find((p) => p.id === id); if (!get()) return toast('Dit voorbeeld is er niet meer');
+  let vid = last(get()).id, fi = 0, no = false, draft = '', stop = null, turn = 0; const stage = h('div.stage'), strip = h('div.strip2'), side = h('div.body'), foot = h('footer'), re = () => refresh('voorbeelden', 'taken', 'overzicht', 'nexkern');
+  const ver = () => get()?.versions.find((v) => v.id === vid);
+  async function draw() {
+    const my = ++turn, v = ver(), f = v.files[fi]; stop?.(); stop = null; stage.className = 'stage k-' + f.kind; stage.replaceChildren(h('div.empty', {}, icon(MEDIA[f.kind]), h('div', {}, 'Laden')));
+    strip.replaceChildren(...(v.files.length > 1 ? v.files.map((x, i) => h('button.mini', { class: i === fi ? 'on' : '', 'aria-label': x.name || `Bestand ${i + 1}`, onclick: () => { fi = i; draw(); } }, thumb(x))) : [])); strip.hidden = v.files.length < 2;
+    try {
+      const src = await hub.media(f.id); if (my !== turn || !stage.isConnected) return;
+      if (f.kind === 'model') { const { showModel } = await import('./model.js'); if (my !== turn) return; const box = h('div.m3'); stage.replaceChildren(box, h('div.hint', {}, PHONE ? 'Sleep om te draaien, knijp om te zoomen' : 'Sleep om te draaien, scroll om te zoomen')); const s = await showModel(box, src, reduced.matches); if (my !== turn) s(); else stop = s; }
+      else if (f.kind === 'video') stage.replaceChildren(h('video', { src, controls: true, playsInline: true, loop: true }));
+      else if (f.kind === 'audio') stage.replaceChildren(h('div.empty', {}, icon('file-audio'), h('b', {}, f.name || 'Geluid'), h('audio', { src, controls: true })));
+      else { const im = h('img', { src, alt: get()?.title || '', draggable: false }); stage.replaceChildren(im); im.onclick = (e) => { const r = im.getBoundingClientRect(), x = (e.clientX - r.x) / r.width, y = (e.clientY - r.y) / r.height; stage.classList.toggle('zoom'); if (stage.classList.contains('zoom')) { stage.scrollLeft = x * stage.scrollWidth - stage.clientWidth / 2; stage.scrollTop = y * stage.scrollHeight - stage.clientHeight / 2; } }; }
+    } catch (e) { if (my === turn) stage.replaceChildren(empty('warning', 'Laden lukte niet', /inlog|Log eerst/i.test(e.message) ? plain(e) : 'Kijk of je internet hebt en probeer het opnieuw.'), h('button.pill.w.again', { onclick: draw }, 'Opnieuw')); }
+  }
+  async function tell() {
+    const p = get(), v = ver(), t = taskFor(p); try {
+      await hub.wens({ op: 'send', text: `Oordeel over een voorbeeld in de hub. Voorbeeld "${p.title}" (id ${p.id}), versie ${v.id.slice(1)}: ${v.state === 'ja' ? 'GOEDGEKEURD' : 'AFGEKEURD'}.${v.comment ? `\nOpmerking: ${v.comment}` : ''}${t ? `\nTaak: ${t.title} (id ${t.id})` : ''}\n${v.state === 'ja' ? 'Dit geldt alleen voor dit voorbeeld. Ga verder met het werk waar het bij hoort.' : 'Maak een nieuwe versie bij hetzelfde voorbeeld. Zie de notitie over voorbeelden in het projectgeheugen.'}` });
+      const now = ver(); if (now) { now.told = true; save('previews'); } if (side.isConnected) paint(); return true;
+    } catch (e) { return /Koppel Claude/.test(e.message) ? 'los' : plain(e); }
+  }
+  async function judge(state) {
+    const v = ver(); if (!v) return closeLayer(); Object.assign(v, { state, comment: state === 'nee' ? draft.trim() : '', decidedAt: Date.now(), told: false }); no = false; save('previews'); re(); paint();
+    const r = await tell(), t = taskFor(get() || {}), name = state === 'ja' ? 'Goedgekeurd' : 'Afgekeurd';
+    if (r !== true) return toast(r === 'los' ? `${name} en bewaard. Claude is nog niet gekoppeld.` : `${name} en bewaard. ${r}`, r === 'los' && { label: 'Koppelen', run: linkClaude });
+    toast(state === 'ja' ? 'Goedgekeurd, Claude weet het' : 'Afgekeurd, Claude maakt een nieuwe versie', state === 'ja' && t && !t.done && { label: 'Taak afvinken', run: () => { put('tasks', t.id, { done: true }); save('tasks'); re(); } });
+  }
+  function paint() {
+    const p = get(), v = ver(); if (!v) return closeLayer(); const newest = last(p).id === vid, t = taskFor(p);
+    const pick = h('select.in', { 'aria-label': 'Hoort bij taak', onchange: (e) => { get().task = e.target.value; save('previews'); re(); } }, h('option', { value: '' }, 'Geen taak'), S.tasks.filter((x) => !hid(x) && (!x.done || x.id === p.task)).map((x) => h('option', { value: x.id }, x.title))); pick.value = t ? p.task : '';
+    const box = h('textarea.in', { rows: 3, placeholder: 'Wat moet er anders? ' + DICT, 'aria-label': 'Opmerking voor Claude', oninput: () => (draft = box.value) }); box.value = draft;
+    side.replaceChildren(...[
+      p.versions.length > 1 && h('div.f', {}, h('label', {}, 'Versie'), h('div.opts', {}, [...p.versions].reverse().map((x) => h('button', { class: x.id === vid ? 'on' : '', onclick: () => { vid = x.id; fi = 0; no = false; draft = ''; paint(); draw(); } }, x.id.slice(1))))),
+      h('div.row', {}, judged(v, !newest), h('span.dim', { style: 'font-size:.78rem' }, ago(v.at))),
+      v.note && h('div.f', {}, h('label', {}, 'Van Claude'), h('div.sel', { style: 'white-space:pre-wrap;line-height:1.5' }, v.note)),
+      v.state === 'nee' && v.comment && h('div.f', {}, h('label', {}, 'Jouw opmerking'), h('div.sel', { style: 'white-space:pre-wrap;line-height:1.5' }, v.comment)),
+      no && h('div.f', {}, h('label', {}, 'Opmerking (mag leeg blijven)'), box),
+      h('div.f', {}, h('label', {}, 'Hoort bij taak'), pick),
+      v.state !== 'wacht' && newest && !v.told && h('div.card', {}, h('div.dim', { style: 'font-size:.82rem;margin-bottom:.6rem' }, 'Claude heeft dit oordeel nog niet binnen.'), h('button.pill.sm', { onclick: async (e) => { const b = e.currentTarget; b.disabled = true; const r = await tell(); b.disabled = false; if (r === 'los') linkClaude(); else toast(r === true ? 'Claude weet het' : r); } }, icon('sparkle'), 'Stuur naar Claude')),
+    ].filter(Boolean));
+    foot.replaceChildren(...[...(!newest ? [h('button.pill.w', { onclick: () => { vid = last(get()).id; fi = 0; paint(); draw(); } }, 'Naar de nieuwste versie')] : no ? [h('button.pill.w.bad', { onclick: () => judge('nee') }, icon('x'), 'Afkeuren'), h('button.pill', { onclick: () => { no = false; paint(); } }, 'Terug')]
+      : [v.state !== 'ja' && h('button.pill.w.good', { onclick: () => judge('ja') }, icon('check'), 'Goedkeuren'), h('button.pill', { onclick: () => { no = true; draft = v.comment || ''; paint(); side.querySelector('textarea').focus(); } }, icon('x'), v.state === 'nee' ? 'Aanpassen' : 'Afkeuren')]), h('span.grow'), !no && h('button.rb', { 'aria-label': 'Voorbeeld verwijderen', title: 'Verwijderen', onclick: () => { closeLayer(); drop('previews', get(), 'Voorbeeld', 'voorbeelden', 'taken'); } }, icon('trash'))].filter(Boolean));
+  }
+  layer(h('div.sheet.look', { role: 'dialog', 'aria-label': get().title }, h('div.lside', {}, h('header', {}, h('span', {}, get().title), h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), side, foot), h('div.lmain', {}, stage, strip))); paint(); draw();
+}
 /* ---------- geld ---------- */
 const eur = (c) => (c < 0 ? '-' : '') + '€\u00a0' + (Math.abs(c) / 100).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur0 = (c) => (Math.round(c / 100) < 0 ? '-' : '') + '€\u00a0' + nf(Math.abs(c / 100));
 const monthNL = (ym, o = { month: 'long', year: 'numeric' }) => new Date(ym + '-01T00:00').toLocaleDateString('nl-NL', o), PIE = ['#ff8a5c', '#ffb340', '#a97bff', '#5aa7ff', '#4fd08a', '#ff5f8f'];
@@ -1023,7 +1107,7 @@ function palette() {
   const input = h('input', { placeholder: 'Zoek of maak iets', 'aria-label': 'Zoeken' }), res = h('div.res'); let items = [], at = 0, seq = 0;
   const base = () => [...Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => ({ t: p[0], s: 'Pagina', ic: p[1], c: 'black', run: () => go(id) })),
     ...S.projects.filter((p) => !(set.streamMode && p.group === 'bedrijf')).map((p) => ({ t: p.name, s: 'Project', ic: p.icon, c: p.color, run: () => editProject(p) })), ...(set.streamMode ? [] : S.nexkern.leads.map((l) => ({ t: l.name, s: 'Lead', ic: 'briefcase', c: 'kern', run: () => editLead(l) }))), ...S.ideas.map((i) => ({ t: i.title, s: 'Idee', ic: 'lightbulb', c: 'green', run: () => editIdea(i) })),
-    ...openTasks().map((t) => ({ t: t.title, s: 'Taak', ic: 'check-square', c: 'orange', run: () => editTask(t) })), ...yt().videos.map((v) => ({ t: v.title, s: `Video, ${nf(v.views)} weergaven`, ic: 'youtube-logo', c: 'pink', run: () => web('https://www.youtube.com/watch?v=' + v.id) }))];
+    ...S.previews.filter((p) => !hidP(p)).map((p) => ({ t: p.title, s: 'Voorbeeld', ic: 'image', c: 'purple', run: () => openPreview(p.id) })), ...openTasks().map((t) => ({ t: t.title, s: 'Taak', ic: 'check-square', c: 'orange', run: () => editTask(t) })), ...yt().videos.map((v) => ({ t: v.title, s: `Video, ${nf(v.views)} weergaven`, ic: 'youtube-logo', c: 'pink', run: () => web('https://www.youtube.com/watch?v=' + v.id) }))];
   const run = (i) => { closeLayer(); i.run(); };
   const paint = () => res.replaceChildren(...items.map((i, n) => h('button', { class: n === at ? 'on' : '', onmousemove: () => { if (at !== n) { at = n; [...res.children].forEach((b, k) => b.classList.toggle('on', k === n)); } }, onclick: () => run(i) }, h('span.ic', { class: 'c-' + i.c }, icon(i.ic)), h('span.grow.cut', { style: 'font-weight:570' }, i.t), h('span.faint', { style: 'font-size:.76rem' }, i.s))));
   const upd = async () => {
@@ -1036,7 +1120,7 @@ function palette() {
 }
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') dockEdit ? doneDock() : closeLayer();
-  if (e.ctrlKey && e.key === ' ') { e.preventDefault(); if (!$('#layer').children.length) talk(); }
+  if (e.ctrlKey && e.key === ' ') { e.preventDefault(); if (!$('#layer').children.length) askBar.focus(); }
   if (e.key === 'F11') { e.preventDefault(); hub.win('full'); }
   if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }
   if (e.ctrlKey && /^[1-9]$/.test(e.key)) { const ids = Object.keys(PAGES).filter((k) => Array.isArray(PAGES[k])); go(ids[e.key - 1]); }
@@ -1057,7 +1141,7 @@ async function pull(force) {
   wasLive = live;
   if (JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]) !== old && !$('#layer').children.length) refresh('overzicht', 'youtube', 'streams', 'ideeen'); else if (live && !$('#layer').children.length) refresh('overzicht', 'streams'); else chrome();
 }
-hub.onData((name, value) => { if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (name === 'mail') { mail = { email: '', error: '', ...value }; if (page === 'mail' || page === 'vandaag') refresh(page); return; } if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if (PHONE && name === 'cache') checkMiles(); if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input')) render(undefined, false); });
+hub.onData((name, value) => { if (name === 'previews' && value) newPreviews(value); if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (name === 'mail') { mail = { email: '', error: '', ...value }; if (page === 'mail' || page === 'vandaag') refresh(page); return; } if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if (PHONE && name === 'cache') checkMiles(); if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input, #ask textarea')) render(undefined, false); });
 hub.mail.onChange((m) => { mail = m; if (page === 'mail' && mailOpen) chrome(); else if (!$('#layer').children.length) refresh('mail', 'vandaag'); });
 hub.mail.onAuth(async (r) => { mail = await hub.mail.state(); closeLayer(); toast(r.ok ? 'Gmail is gekoppeld' : 'Koppelen lukte niet: ' + r.why); refresh('mail', 'vandaag', 'instellingen'); });
 hub.cloud.onChange((s) => { cloud = s; if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); });
@@ -1065,7 +1149,7 @@ hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok 
 hub.onTray(() => { set.trayTold = true; save('settings'); });
 
 document.documentElement.classList.toggle('dark', set.theme === 'dark');
-applyBackdrop(); buildChrome(); $('#dock').style.setProperty('--base', '650ms'); $('#dock').classList.add('on');
+if (PHONE) $('#head').after(askBar.el); applyBackdrop(); buildChrome(); $('#dock').style.setProperty('--base', '650ms'); $('#dock').classList.add('on');
 const fromHash = () => { const id = location.hash.slice(1); return Array.isArray(PAGES[id]) ? id : null; };
 if (PHONE) addEventListener('hashchange', () => { const id = fromHash(); if (id) { closeLayer(); go(id); history.replaceState(null, '', location.pathname); } });
 go((PHONE && fromHash()) || 'overzicht'); if (PHONE && location.hash) history.replaceState(null, '', location.pathname); setTimeout(() => { document.body.classList.remove('booting'); $('#dock').classList.remove('on'); chrome(); }, 2300);
