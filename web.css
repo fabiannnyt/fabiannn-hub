@@ -6,7 +6,7 @@ body{height:100dvh;overscroll-behavior:none;-webkit-tap-highlight-color:transpar
 #head{padding:.8rem 1rem .6rem;min-height:0;flex-wrap:wrap;gap:.55rem}
 #head .badge,#head [aria-label="Licht of donker"]{display:none}#head h1{font-size:1.45rem;flex:1;order:-2;min-width:0;overflow:hidden;text-overflow:ellipsis}#head>.grow{display:none}
 #head .rb{width:2.6rem;height:2.6rem}#head>[aria-label^=Zoeken],#head>[aria-label=Meldingen],#head>[aria-label=Instellingen]{order:-1}
-#head>.pill,#head>.seg,#head>[aria-label$=maand]{order:1}#head>.pill{height:2.5rem}#head>.pill.w{margin-left:auto}#head>.seg{max-width:100%}
+#head>.pill,#head>.seg,#head>.nav{order:1}#head>.pill{height:2.5rem}#head>.pill.w{margin-left:auto}#head>.seg{max-width:100%}
 #view{padding:.1rem .8rem calc(env(safe-area-inset-bottom) + 6.6rem);-webkit-overflow-scrolling:touch}
 #view::-webkit-scrollbar{display:none}
 .seg{overflow-x:auto;scrollbar-width:none}.seg button{padding:.5rem .85rem;font-size:.85rem}
@@ -16,7 +16,7 @@ input,textarea,select,.in{font-size:16px!important}
 
 #ov{display:flex;flex-direction:column}#ov>.card{min-height:15rem}#ov .chart{min-height:11rem}
 #view .grid{grid-template-columns:minmax(0,1fr)!important}
-#view [style*="span 2"]{overflow-x:auto}#view [style*="repeat(7"]{grid-template-columns:repeat(7,6.2rem)!important;overflow-x:auto;scrollbar-width:none;min-height:9rem}
+#view [style*="span 2"]{overflow-x:auto}#view .card>[style*="repeat(7,1fr"]{grid-template-columns:repeat(7,6.2rem)!important;overflow-x:auto;scrollbar-width:none;min-height:9rem}
 .strip{grid-template-columns:1fr 1fr;gap:1rem .4rem}.strip>div+div{border:0;padding-left:0}.strip>div:last-child:nth-child(odd){grid-column:1/-1}
 .board{display:flex!important;overflow-x:auto;scroll-snap-type:x mandatory;gap:.6rem;scrollbar-width:none;height:auto;min-height:62vh;margin:0 -.8rem;padding:0 .8rem}.col{flex:0 0 78vw;scroll-snap-align:center}
 .idea{touch-action:auto}.col .list{overflow:visible}
@@ -45,8 +45,16 @@ input,textarea,select,.in{font-size:16px!important}
 @media (min-width:700px){#panel,#dock{left:50%;right:auto;width:42rem;translate:-50% 0}#dock{width:30rem}}
 .tag.wide{display:none}.task .tag{flex:none}
 
-#head h1{font-size:1.3rem}#head>[aria-label=Instellingen]{display:none}
+#head h1{font-size:1.3rem}#head>button[aria-label=Instellingen]{display:none}
 #head>.pill.w{order:-1;margin:0;width:2.6rem;height:2.6rem;padding:0;gap:0;justify-content:center;font-size:0}#head>.pill.w svg{font-size:1.15rem}
-#head>.seg,#head>[aria-label$=maand]:first-of-type{flex-basis:auto}#head::before{content:'';order:0;flex:0 0 100%;height:0;margin-top:-.55rem}
+#head>.seg,#head>.nav{flex-basis:auto}#head::before{content:'';order:0;flex:0 0 100%;height:0;margin-top:-.55rem}
 .strip{grid-template-columns:1fr 1fr!important}#ov .mag>.row:first-child>h3{flex:1 0 100%}#ov .mag>.row:first-child{flex-wrap:wrap}
 .card::after{display:none}a.pill{text-decoration:none;color:#1c1a1f}
+.cal .todo{font-size:0;padding:0;margin:0;background:none;color:#fff}.cal .todo svg{font-size:.62rem}.cal .todo.all{color:#4fd08a}.cal .day .row{gap:.1rem!important}
+.tg{height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14.4rem);min-height:20rem}.tc,.tg{touch-action:pan-y}.th{padding:0 .2rem}.dh{flex-direction:column;gap:0;font-size:.8rem}.blk{padding:.15rem .3rem;font-size:.7rem}.blk span{white-space:normal}
+.td .ck{width:1.3rem;height:1.3rem}.td{font-size:.82rem;padding:.2rem 0}.tadd{font-size:16px!important}
+#head>.nav{order:1}
+#head>.seg{flex:1 1 auto}#head>.seg button{flex:1;padding-left:.5rem;padding-right:.5rem;font-size:.84rem}#head:has(.tod){column-gap:.4rem}#head>.tod{order:2;width:2.3rem;height:2.3rem;padding:0;justify-content:center;font-variant-numeric:tabular-nums;border:1.5px solid rgba(255,255,255,.35)}#head>.nav{width:2.1rem;height:2.3rem;background:none;order:2}
+.tg{height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 11.6rem)}.th .todos{max-height:9rem}.th:has(.loose){max-height:15rem;overflow:auto}
+.tg{padding-bottom:5.5rem}.hrs span{right:.3rem}
+select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem!important}

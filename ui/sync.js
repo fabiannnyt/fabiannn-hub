@@ -107,5 +107,5 @@ export class Cloud {
   async discard(ids) { if (ids.length) await this.call('/storage/v1/object/docs', { method: 'DELETE', token: await this.token(), body: { prefixes: ids.map((i) => `${this.session.uid}/${i}`) } }); }
 }
 /** Instellingen die voor beide apparaten gelden. Thema, streammodus en snelkoppeling blijven per apparaat. */
-export const SHARED = ['name', 'twitch', 'youtube', 'youtubeName', 'checklist'];
+export const SHARED = ['name', 'twitch', 'youtube', 'youtubeName', 'checklist', 'prep'];
 export const pick = (o) => Object.fromEntries(SHARED.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));

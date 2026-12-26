@@ -20,7 +20,7 @@ async function loop() {
   if (document.visibilityState === 'visible') await cloud.tick();
   clearTimeout(timer); timer = setTimeout(loop, Date.now() < fast ? 1500 : 6000);
 }
-export const begin = () => { loop(); document.addEventListener('visibilitychange', loop); addEventListener('online', loop); };
+export const begin = () => { loop(); if ('serviceWorker' in navigator) push.check().catch(() => {}); document.addEventListener('visibilitychange', loop); addEventListener('online', loop); };
 const forget = () => { for (const k of Object.keys(localStorage)) if (k.startsWith('hub:')) localStorage.removeItem(k); };
 
 /* documenten: de pc stuurt een lijst met namen, bestanden zelf komen pas als je erop tikt */
@@ -44,9 +44,30 @@ async function fetchDoc(rel) {
   put('wants', local.read('wants').filter((x) => x.id !== id)); throw new Error('Je pc antwoordt niet. Staat hij aan met de hub open?');
 }
 
+/* meldingen: de telefoon meldt zich aan bij de server, die stuurt ze op tijd */
+const PUSH0 = { stream: 60, other: 15, leads: '10:00', todo: '' }, unkey = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const meld = async (body) => (await cloud.call('/functions/v1/meld', { method: 'POST', token: await cloud.token(), body })).json();
+const pushNow = () => ({ ...PUSH0, ...get('push')?.prefs }), tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const enroll = async (sub) => { const j = sub.toJSON(); await meld({ op: 'save', endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: tz(), prefs: pushNow() }); put('push', { ...get('push'), endpoint: j.endpoint, tz: tz() }); };
+const sw = async () => (await navigator.serviceWorker.ready).pushManager;
+const push = {
+  why: () => (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone ? 'Werkt als je de hub vanaf je beginscherm opent' : !('PushManager' in globalThis && 'Notification' in globalThis) ? 'Je iPhone heeft hiervoor iOS 16.4 of nieuwer nodig' : Notification.permission === 'denied' ? 'Geblokkeerd. Zet ze aan bij Instellingen, Meldingen, Hub' : ''),
+  on: () => !!get('push')?.endpoint && globalThis.Notification?.permission === 'granted', now: pushNow,
+  async start() {
+    if (await Notification.requestPermission() !== 'granted') throw new Error('Je hebt meldingen niet toegestaan');
+    const pm = await sw(), { key } = await meld({ op: 'key' }).catch(() => { throw new Error('Aanzetten lukte niet. Heb je internet?'); });
+    await enroll((await pm.getSubscription()) || (await pm.subscribe({ userVisibleOnly: true, applicationServerKey: unkey(key) }))); await meld({ op: 'test', endpoint: get('push').endpoint });
+  },
+  async stop() { const s = await (await sw()).getSubscription(), endpoint = get('push')?.endpoint; put('push', { prefs: pushNow() }); if (endpoint) await meld({ op: 'off', endpoint }).catch(() => {}); await s?.unsubscribe(); },
+  async prefs(v) { put('push', { ...get('push'), prefs: { ...pushNow(), ...v } }); const s = await (await sw()).getSubscription(); if (s) await enroll(s); },
+  test: () => meld({ op: 'test', endpoint: get('push')?.endpoint }),
+  /** Apple kan het adres van de telefoon vervangen. Dan melden we hem opnieuw aan. */
+  async check() { if (!push.on()) return; const s = await (await sw()).getSubscription(); if (!s) return push.start(); if (s.endpoint !== get('push').endpoint || tz() !== get('push').tz) await enroll(s); },
+};
+
 const no = async () => null;
 globalThis.hub = {
-  phone: true,
+  phone: true, push,
   async all() {
     const d = Object.fromEntries([...BOTH, ...TAKE].map((n) => [n, get(n)]));
     if (d.live?.off) d.live = null; d.settings ??= {}; if (!d.settings.theme) d.settings.theme = 'dark'; return d;
@@ -56,6 +77,6 @@ globalThis.hub = {
   list: async (r) => list(r), recent: async (n) => files().list.filter((f) => DOC.test(f[0])).slice(0, n || 12).map(item),
   search: async (q) => { const w = q.toLowerCase().split(/\s+/); return files().list.filter((f) => w.every((x) => f[0].toLowerCase().includes(x))).slice(0, 60).map(item); },
   fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
-  cloud: { state: async () => info(), stop: async () => { await cloud.logout(); forget(); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
+  cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
   youtube: no, twitch: no, details: no, notify: no, win: no, capture: no, autostart: no, shortcut: no, open: no, reveal: no, text: no, link: no, unlink: no, pickBackdrop: no, pickCsv: no, pickRoot: no,
 };

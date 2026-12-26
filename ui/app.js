@@ -1,5 +1,6 @@
 import { $, h, svg, icon, nf, short, uid, pad, iso, dateNL, ago, countUp, big, type, lineChart, donut, toast, layer, closeLayer, sheet, segment, empty, reduced, motion } from './core.js';
 import { ChatCounter } from './chat.js';
+import { occurs, daysOf, weekdayOf, shiftDay } from './when.js';
 import { record, summary, facts, series, clipsOf, tally, clock, span, upMs, keepVideos, allStreams, METRICS, metric, readExport, moment } from './stats.js';
 
 /** Zelfde code op pc en iPhone. Op de iPhone levert web/hub-web.js de functies die hier `hub` heten. */
@@ -22,7 +23,7 @@ const STAGES = [['idee', 'Idee', '#ffb340'], ['uitwerken', 'Uitwerken', '#5aa7ff
 const TYPES = { youtube: ['YouTube', 'youtube-logo', 'pink'], tiktok: ['TikTok', 'tiktok-logo', 'black'], stream: ['Stream', 'broadcast', 'purple'] };
 const EVT = { stream: ['Stream', '#8b5cf6'], video: ['Video', '#e42a6b'], nexkern: ['Nexkern', '#e2551f'], anders: ['Anders', '#2672ee'] };
 const PAGES = {
-  overzicht: ['Overzicht', 'squares-four', overzicht], ideeen: ['Ideeën', 'lightbulb', ideeen], projecten: ['Projecten', 'kanban', projecten], taken: ['Taken', 'check-square', taken],
+  overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], ideeen: ['Ideeën', 'lightbulb', ideeen], projecten: ['Projecten', 'kanban', projecten], taken: ['Taken', 'check-square', taken],
   _1: null,
   streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], agenda: ['Agenda', 'calendar-blank', agenda],
   _2: null,
@@ -58,7 +59,7 @@ function buildChrome() {
 /** Alle pagina's op de iPhone, omdat daar geen zijbalk past. */
 function moreMenu() {
   const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t));
-  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', ideeen: 'green', documenten: 'blue', nexkern: 'kern', projecten: 'teal' }[id] || 'black', p[0], () => go(id))),
+  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', ideeen: 'green', documenten: 'blue', vandaag: 'red', nexkern: 'kern', projecten: 'teal' }[id] || 'black', p[0], () => go(id))),
     it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)))));
 }
 const hop = (b) => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); };
@@ -100,7 +101,7 @@ function render(arg, fresh = true) {
   chrome();
 }
 let cleanup = null;
-const refresh = (...ids) => { if (ids.includes(page) && !document.querySelector('.fly')) render(undefined, false); else chrome(); };
+const refresh = (...ids) => { if (ids.includes(page) && !document.querySelector('.fly,.draft')) render(undefined, false); else chrome(); };
 document.addEventListener('mousemove', (e) => { const c = e.target.closest?.('.card'); if (c) { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.x + 'px'); c.style.setProperty('--my', e.clientY - r.y + 'px'); } });
 
 /** Wisselt licht en donker met een cirkel die vanaf de knop opengaat, net als in de video. */
@@ -121,7 +122,7 @@ function streamMode(on, quiet) {
 /* ---------- agenda-hulp ---------- */
 const TODAY = () => iso(new Date());
 function eventsOn(d) {
-  const day = iso(d), out = S.events.filter((e) => (e.date ? e.date === day : e.weekday === d.getDay() && !(e.skip || []).includes(day)));
+  const day = iso(d), out = S.events.filter((e) => occurs(e, day));
   if (!set.streamMode) for (const l of S.nexkern.leads) if (l.nextDate === day && isOpen(l)) out.push({ title: `${l.next || 'Opvolgen'}: ${l.name}`, type: 'nexkern', lead: l.id });
   return out.concat(yt().videos.filter((v) => iso(new Date(v.published)) === day).map((v) => ({ title: v.title, type: 'video', video: v.id }))).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 }
@@ -144,10 +145,17 @@ function drop(coll, item, label, ...pages) {
   const at = S[coll].findIndex((x) => x.id === item.id); if (at < 0) return; S[coll].splice(at, 1); save(coll); refresh('overzicht', ...pages);
   toast(`${label} verwijderd`, { label: 'Ongedaan maken', run: () => { S[coll].splice(at, 0, item); save(coll); refresh('overzicht', ...pages); } });
 }
+/** Zet een taak op een andere dag. Een blok in de agenda gaat mee. */
+function shiftTask(t, day) {
+  const was = t.due, b = S.events.find((e) => e.task === t.id && e.date), wasB = b?.date; t.due = day; if (b) b.date = day; const done = () => { save('tasks'); if (b) save('events'); refresh('taken', 'overzicht', 'nexkern', 'agenda', 'vandaag'); };
+  done(); toast(`Doorgeschoven naar ${dayName(day)}`, { label: 'Ongedaan maken', run: () => { t.due = was; if (b) b.date = wasB; done(); } });
+}
 function editTask(t, area = 'content') {
-  const isNew = !t;
-  sheet({ title: isNew ? 'Nieuwe taak' : 'Taak', value: t || { title: '', area, due: '', note: '' }, fields: [{ key: 'title', label: 'Taak', ph: 'Wat moet er gebeuren?' }, { key: 'area', label: 'Bij', kind: 'opts', options: [['content', 'Content'], ['nexkern', 'Nexkern']] }, { key: 'due', label: 'Deadline', kind: 'date' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }],
-    save: (v) => { if (isNew) S.tasks.unshift({ id: uid(), done: false, ...v }); else put('tasks', t.id, v); save('tasks'); refresh('taken', 'overzicht', 'nexkern'); }, remove: isNew ? null : () => drop('tasks', t, 'Taak', 'taken', 'nexkern') });
+  const isNew = !t, now = TODAY(), mon = shiftDay(now, ((8 - weekdayOf(now)) % 7) || 7);
+  const later = [['Morgen', shiftDay(now, 1)], ['Overmorgen', shiftDay(now, 2)], ['Maandag', mon]].filter((x, i, l) => l.findIndex((y) => y[1] === x[1]) === i && x[1] !== t?.due);
+  const extra = !isNew && !t.done && h('div.f', {}, h('label', {}, 'Doorschuiven naar'), h('div.opts', {}, later.map(([l, day]) => h('button', { onclick: () => { closeLayer(); shiftTask(S.tasks.find((x) => x.id === t.id) || t, day); } }, l))));
+  sheet({ title: isNew ? 'Nieuwe taak' : 'Taak', value: t || { title: '', area, due: '', note: '' }, extra, after: 'due', fields: [{ key: 'title', label: 'Taak', ph: 'Wat moet er gebeuren?' }, { key: 'area', label: 'Bij', kind: 'opts', options: [['content', 'Content'], ['nexkern', 'Nexkern']] }, { key: 'due', label: 'Deadline', kind: 'date' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }],
+    save: (v) => { if (isNew) S.tasks.unshift({ id: uid(), done: false, ...v }); else put('tasks', t.id, v); save('tasks'); refresh('taken', 'overzicht', 'nexkern', 'agenda', 'vandaag'); }, remove: isNew ? null : () => drop('tasks', t, 'Taak', 'taken', 'nexkern', 'agenda', 'vandaag') });
 }
 function editProject(p, group = 'content') {
   const isNew = !p;
@@ -160,10 +168,49 @@ function editProject(p, group = 'content') {
     fields: [{ key: 'name', label: 'Naam' }, { key: 'status', label: 'Status', kind: 'opts', options: Object.entries(STATUS) }, { key: 'now', label: 'Nu', kind: 'area' }, { key: 'next', label: 'Volgende stap', kind: 'area' }, { key: 'group', label: 'Groep', kind: 'opts', options: [['content', 'Content'], ['bedrijf', 'Bedrijf']] }], extra,
     save: (v) => { if (isNew) S.projects.push({ id: uid(), ...v }); else put('projects', p.id, v); save('projects'); refresh('projecten', 'overzicht'); }, remove: isNew ? null : () => drop('projects', p, 'Project', 'projecten') });
 }
-function editEvent(e, date = TODAY()) {
-  const isNew = !e, v0 = e ? { ...e, repeat: e.date ? 'nee' : 'ja', date: e.date || date } : { title: '', type: 'stream', date, time: '', repeat: 'nee', note: '' };
-  sheet({ title: isNew ? 'Inplannen' : 'Afspraak', value: v0, fields: [{ key: 'title', label: 'Titel', ph: 'Bijvoorbeeld: toernooistream' }, { key: 'type', label: 'Soort', kind: 'opts', options: Object.entries(EVT).map(([k, x]) => [k, x[0]]) }, { key: 'date', label: 'Datum', kind: 'date' }, { key: 'time', label: 'Tijd', kind: 'time' }, { key: 'repeat', label: 'Elke week op deze dag', kind: 'opts', options: [['nee', 'Nee'], ['ja', 'Ja']] }, { key: 'note', label: 'Notities', kind: 'area' }],
-    save: ({ repeat, ...v }) => { v.date ||= TODAY(); if (repeat === 'ja') { v.weekday = new Date(v.date + 'T00:00').getDay(); delete v.date; } else delete v.weekday; if (isNew) S.events.push({ id: uid(), ...v }); else { S.events = S.events.filter((x) => x.id !== e.id); S.events.push({ ...v, id: e.id }); } save('events'); refresh('agenda', 'streams', 'overzicht'); }, remove: isNew ? null : () => drop('events', e, 'Afspraak', 'agenda', 'streams') });
+const LEN = [30, 60, 90, 120, 180, 240, 360];
+const dur = (m) => (m < 60 ? `${m} min` : `${nf(Math.floor(m / 60))}${m % 60 ? ':' + pad(m % 60) : ''} uur`);
+const plusMin = (time, m) => { const [a, b] = time.split(':').map(Number), t = (a * 60 + b + m) % 1440; return pad(Math.floor(t / 60)) + ':' + pad(t % 60); };
+const DAYS = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'], FULL = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'], byWeek = (l) => [...l].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+const and = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} en ${l.at(-1)}`);
+const rhythm = (e) => { const l = byWeek(daysOf(e)); return `${e.every === 2 ? 'Om de week' : 'Elke'} ${l.length === 7 ? 'dag' : l.length === 1 ? FULL[l[0]] : and(l.map((x) => DAYS[x]))}`; };
+const PAGES_EV = ['agenda', 'streams', 'overzicht', 'vandaag', 'taken'];
+function editEvent(e, date = TODAY(), at = {}) {
+  const isNew = !e, lens = [...new Set([...LEN, at.mins || e?.mins || 60])].sort((a, b) => a - b), old = e && structuredClone(e), day0 = e ? e.date || e.from || date : date;
+  const v0 = e ? { ...e, mins: e.mins || 60, date: day0, repeat: e.date ? 0 : e.every || 1, days: e.date ? [weekdayOf(e.date)] : daysOf(e), until: e.until || '', prep: !!e.prep } : { title: '', type: at.time ? 'anders' : 'stream', date, time: '', mins: 60, repeat: 0, days: [weekdayOf(date)], until: '', prep: true, note: '', ...at };
+  const skip = !isNew && !e.date && occurs(e, date) && h('div.f', {}, h('label', {}, 'Alleen deze keer'), h('div.opts', {}, h('button', { onclick: () => { closeLayer(); e.skip = [...(e.skip || []), date]; const after = () => { save('events'); refresh(...PAGES_EV); }; after(); toast(`Vervalt op ${dateNL(date + 'T00:00')}`, { label: 'Ongedaan maken', run: () => { const x = S.events.find((q) => q.id === e.id); if (x) x.skip = x.skip.filter((q) => q !== date); after(); } }); } }, `${dateNL(date + 'T00:00', { weekday: 'long', day: 'numeric', month: 'long' })} overslaan`)));
+  sheet({ title: isNew ? 'Inplannen' : 'Afspraak', value: v0, extra: skip, fields: [{ key: 'title', label: 'Titel', ph: 'Bijvoorbeeld: toernooistream' }, { key: 'type', label: 'Soort', kind: 'opts', options: Object.entries(EVT).map(([k, x]) => [k, x[0]]) }, { key: 'date', label: 'Datum, of de eerste dag', kind: 'date' }, { key: 'time', label: 'Begint om', kind: 'time' }, { key: 'mins', label: 'Duurt', kind: 'opts', options: lens.map((m) => [m, dur(m)]) },
+    { key: 'repeat', label: 'Herhalen', kind: 'opts', options: [[0, 'Nee'], [1, 'Elke week'], [2, 'Om de week']] }, { key: 'days', label: 'Op deze dagen', kind: 'multi', options: byWeek([0, 1, 2, 3, 4, 5, 6]).map((x) => [x, DAYS[x]]), when: (v) => v.repeat }, { key: 'until', label: 'Tot en met, leeg is altijd', kind: 'date', when: (v) => v.repeat }, { key: 'prep', label: 'Voorbereiding op je to-dolijst', kind: 'opts', options: [[true, 'Ja'], [false, 'Nee']], when: (v) => v.type === 'stream' }, { key: 'note', label: 'Notities', kind: 'area' }],
+    save: ({ repeat, days, until, date: d, prep, ...v }) => {
+      d ||= TODAY(); for (const k of ['weekday', 'from', 'every']) delete v[k];
+      if (!repeat) { v.date = d; delete v.skip; } else { if (repeat === 2 || isNew || old.date || old.from || d !== day0) v.from = d; v.days = byWeek(days.length ? days : [weekdayOf(d)]); v.every = repeat; if (until) v.until = until; }
+      if (v.type === 'stream' && prep) v.prep = true; else delete v.prepped;
+      if (old?.date && v.date && v.date !== old.date) { moveAlong(old, v.date); if (v.prepped) v.prepped = [v.date]; save('tasks'); }
+      const it = { ...v, id: isNew ? uid() : e.id }; S.events = S.events.filter((x) => x.id !== it.id); S.events.push(it); prepare(it); save('events'); refresh(...PAGES_EV);
+    }, remove: isNew ? null : () => {
+      const gone = S.tasks.filter((t) => t.ev === e.id && !t.done), re = () => { save('events'); save('tasks'); refresh(...PAGES_EV); }; S.events = S.events.filter((x) => x.id !== e.id); S.tasks = S.tasks.filter((t) => !gone.includes(t)); re();
+      toast(gone.length ? 'Afspraak en voorbereiding verwijderd' : 'Afspraak verwijderd', { label: 'Ongedaan maken', run: () => { S.events.push(e); S.tasks.push(...gone); re(); } });
+    } });
+}
+/** Taken die bij een afspraak horen schuiven mee als die naar een andere dag gaat. */
+function moveAlong(e, day) {
+  const n = Math.round((Date.parse(day) - Date.parse(e.date)) / 864e5), now = TODAY();
+  for (const t of S.tasks) if (!t.done && t.due) { if (t.id === e.task) t.due = day; else if (t.ev === e.id) { const x = shiftDay(t.due, n); t.due = x < now ? now : x; } }
+}
+/* streamvoorbereiding: vaste id's, zodat pc en telefoon nooit dubbele taken maken */
+const PREP = [{ id: 'v1', title: 'Thumbnail maken', before: 2 }, { id: 'v2', title: 'Titel bedenken', before: 1 }, { id: 'v3', title: 'Stream aankondigen', before: 1 }];
+const prepList = () => set.prep || PREP;
+/** Een losse stream krijgt meteen zijn lijstje, een herhalende een week van tevoren. */
+function prepare(only) {
+  const now = TODAY(); let n = 0;
+  for (const e of only ? [only] : S.events) {
+    if (!e.prep || e.type !== 'stream') continue;
+    for (const day of e.date ? (e.date >= now ? [e.date] : []) : [...Array(8)].map((_, i) => shiftDay(now, i)).filter((d) => occurs(e, d))) {
+      if ((e.prepped || []).includes(day)) continue; e.prepped = [...(e.prepped || []).filter((d) => d >= now), day]; n++;
+      for (const p of prepList()) { const id = `v-${e.id}-${day}-${p.id}`, due = shiftDay(day, -p.before); if (!S.tasks.some((t) => t.id === id)) S.tasks.unshift({ id, title: `${p.title}, stream ${FULL[weekdayOf(day)]}`, area: 'content', done: false, due: due < now ? now : due, note: `Voor ${e.title} op ${dateNL(day + 'T00:00', { weekday: 'long', day: 'numeric', month: 'long' })}`, ev: e.id }); }
+    }
+  }
+  if (n) { save('tasks'); if (!only) { save('events'); refresh('agenda', 'taken', 'vandaag', 'overzicht'); } }
 }
 const tick = (t, coll, after) => h('button.ck', { class: t.done ? 'on' : '', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': t.title, onclick: (e) => { e.stopPropagation(); t.done = !t.done; e.currentTarget.classList.toggle('on', t.done); e.currentTarget.closest('.task,.line')?.classList.toggle('done', t.done); save(coll); setTimeout(after, 380); } }, icon('check'));
 
@@ -223,7 +270,7 @@ function overzicht() {
   const youtube = card('cha', 5, 'YouTube', 'youtube', h('div.row', {}, big(Y.subs || 0), h('span.dim', { style: 'font-size:.78rem' }, 'abonnees'), h('span.grow'), h('span.dim', { style: 'font-size:.74rem' }, `${short(tot)} weergaven`)), lineChart(vids.map((v) => ({ label: dateNL(v.published), value: v.views, title: v.title, sub: `${nf(v.views)} weergaven`, id: v.id })), { color: '#ff5f8f', onpick: (v) => web('https://www.youtube.com/watch?v=' + v.id) }));
   const share = (d) => card('ora', d, 'Best bekeken', 'youtube', h('div.row', { style: 'flex:1;gap:1rem;min-height:0' }, donut([...all.slice(0, 3).map((v, i) => ({ value: v.views, color: dc[i] })), { value: tot - all.slice(0, 3).reduce((a, v) => a + v.views, 0), color: 'rgba(58,28,2,.17)' }], [short(tot), 'weergaven']),
     h('div.grow', { style: 'display:flex;flex-direction:column;gap:.55rem;font-size:.74rem' }, all.slice(0, 3).map((v, i) => h('div', { style: 'display:flex;gap:.45rem;min-width:0' }, h('span.dot', { style: `--c:${dc[i]};margin-top:.3rem` }), h('div', { style: 'min-width:0' }, h('div', { title: v.title, style: 'font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' }, v.title), h('b.num', {}, nf(v.views))))))));
-  const plan = h('div.card.pop', { style: '--d:6;grid-column:span 2' }, h('div.row', {}, h('h3.grow', {}, 'Komende 7 dagen'), h('button.pill.sm', { onclick: () => go('agenda') }, 'Agenda'), h('button.pill.sm', { onclick: () => editEvent() }, icon('plus'), 'Inplannen')), h('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);gap:.4rem;flex:1;margin-top:.8rem' }, [...Array(7)].map((_, i) => { const n = new Date(); return dayCell(new Date(n.getFullYear(), n.getMonth(), n.getDate() + i)); })));
+  const plan = h('div.card.pop', { style: '--d:6;grid-column:span 2' }, h('div.row', {}, h('h3.grow', {}, 'Komende 7 dagen'), h('button.pill.sm', { onclick: () => go('vandaag') }, 'Vandaag'), h('button.pill.sm', { onclick: () => go('agenda') }, 'Agenda'), h('button.pill.sm', { onclick: () => editEvent() }, icon('plus'), 'Inplannen')), h('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);gap:.4rem;flex:1;margin-top:.8rem' }, [...Array(7)].map((_, i) => { const n = new Date(); return dayCell(new Date(n.getFullYear(), n.getMonth(), n.getDate() + i)); })));
   const docs = h('div.card.pop', { style: `--d:8;grid-column:span ${hide ? 3 : 2}` }, h('h3', {}, 'Laatste documenten'), h('div', { style: 'flex:1;overflow:hidden;margin-top:.3rem' }));
   hub.recent(5).then((l) => docs.lastChild.replaceChildren(...l.map((f) => h('button.line', { style: 'width:100%;text-align:left;padding:.34rem 0', onclick: () => preview(f) }, h('span.ic', { class: 'c-' + kind(f.name)[1], style: 'width:1.9rem;height:1.9rem;font-size:.9rem' }, icon(kind(f.name)[0])), h('div.grow', {}, h('div.t.cut', {}, f.name), h('div.s', {}, ago(f.time))))))).catch(() => {});
   return { title, tools: [h('button.pill.w', { onclick: addMenu }, icon('plus'), 'Toevoegen')], body: h('div', { id: 'ov' }, twitchCard(), channel, hide ? ideas('blu', 2) : crm, wait, hide ? share(4) : steps, youtube, plan, hide ? null : ideas('', 7), docs, !hide && share(9)) };
@@ -389,7 +436,7 @@ function streamClips() {
 }
 function streamNow(t) {
   const nx = nextEvent('stream'), cl = set.checklist || [], re = () => refresh('streams'), g = goalOf(t.followers || 0);
-  const row = (e) => h('button.task', { onclick: () => editEvent(e) }, h('span.ic.c-purple', {}, icon('broadcast')), h('div.grow', {}, h('div', { style: 'font-weight:600' }, e.title), h('div.dim', { style: 'font-size:.76rem' }, e.note || '')), h('span.tag', {}, e.date ? dayName(e.date) : 'Elke ' + ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'][e.weekday], ' ', e.time || ''));
+  const row = (e) => h('button.task', { onclick: () => editEvent(e) }, h('span.ic.c-purple', {}, icon('broadcast')), h('div.grow', {}, h('div', { style: 'font-weight:600' }, e.title), h('div.dim', { style: 'font-size:.76rem' }, e.note || '')), h('span.tag', {}, e.date ? dayName(e.date) : rhythm(e), ' ', e.time || ''));
   return [h('div.grid', { style: 'grid-template-columns:1.6fr 1fr 1fr;margin-bottom:.75rem' },
     h('div.card.mag.pop', { style: 'min-height:12rem;display:flex;flex-direction:column' }, h('span.tag', { style: 'align-self:flex-start' }, h('span.dot', { class: t.live ? 'live' : '', style: `--c:${t.live ? '#ff3b5c' : 'rgba(255,255,255,.5)'}` }), t.live ? `Live, ${span(upMs(t) / 6e4)} uur` : 'Offline'), h('div', { style: 'font-size:1.2rem;font-weight:620;margin:.8rem 0 .2rem;letter-spacing:-.01em' }, t.title || 'Geen titel'), h('div.dim', {}, t.game || ''), h('div.row', { style: 'margin-top:auto;flex-wrap:wrap' }, h('button.pill.w', { onclick: () => web(`https://dashboard.twitch.tv/u/${set.twitch}/stream-manager`) }, 'Streambeheer', icon('arrow-up-right')), h('button.pill', { onclick: () => web('https://streamelements.com/dashboard') }, 'StreamElements'), h('button.pill', { onclick: () => go('documenten', { rel: 'Twitch Alerts' }) }, 'Alerts en schermen'))),
     h('div.card.grn.pop', { style: '--d:1' }, h('h3', {}, 'Volgers'), t.followers != null ? big(t.followers) : h('div.big', {}, '?'), h('div.dim', {}, t.followers != null ? `Nog ${nf(g - t.followers)} tot ${nf(g)}` : ''), h('div.faint', { style: 'font-size:.72rem;margin-top:.8rem' }, t.at ? 'Bijgewerkt ' + ago(t.at) : '')),
@@ -412,23 +459,148 @@ function youtubePage() {
 }
 
 /* ---------- agenda ---------- */
-let month = null;
+const VIEWS = [['maand', 'Maand'], ['week', 'Week'], ['3', '3 dagen'], ['dag', 'Dag']];
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), midnight = () => addDays(new Date(), 0), monday = (d) => addDays(d, -((d.getDay() + 6) % 7));
+let calDay = null, gridTop = null;
+const calView = () => (VIEWS.some((v) => v[0] === set.calView) ? set.calView : 'maand');
+function showDay(d, view = 'dag') { calDay = d; set.calView = view; save('settings'); gridTop = null; if (page === 'agenda') render(undefined, false); else go('agenda'); }
+/** Taken met deze datum. Vandaag hoort daar ook bij wat nog open staat van eerder. */
+const tasksOn = (day) => S.tasks.filter((t) => !(set.streamMode && t.area === 'nexkern') && t.due && (t.due === day || (day === TODAY() && !t.done && t.due < day))).sort((a, b) => !!a.done - !!b.done);
+const openEvent = (e, d) => { if (e.video) web('https://www.youtube.com/watch?v=' + e.video); else if (e.lead) editLead(S.nexkern.leads.find((l) => l.id === e.lead)); else editEvent(S.events.find((q) => q.id === e.id), iso(d)); };
+const taskOf = (e) => e.task && S.tasks.find((t) => t.id === e.task);
+const evName = (e) => (set.streamMode && e.type === 'nexkern' ? 'Afspraak' : taskOf(e)?.title || e.title), evColor = (e) => EVT[e.type]?.[1] || EVT.anders[1];
+const evChip = (e, d) => h('button.ev', { class: taskOf(e)?.done ? 'done' : '', onpointerdown: (x) => { if (e.id && !(PHONE && calView() === 'maand')) { x.stopPropagation(); carry(x, { text: evName(e), mins: e.mins || 60, drop: (to) => moveEvent(e, iso(d), to) }); } }, style: `background:${evColor(e)};text-align:left`, title: [e.time, e.title, e.note].filter(Boolean).join('\n'), onclick: (x) => { x.stopPropagation(); if (!held) openEvent(e, d); } }, `${e.time ? e.time + ' ' : ''}${evName(e)}`);
+
+/** Even vasthouden. Kort tikken en scrollen blijven gewoon werken. */
+let held = false;
+function press(e, ms, run) {
+  held = false; const x = e.clientX, y = e.clientY, ev = ['pointermove', 'pointerup', 'pointercancel'];
+  const stop = () => { clearTimeout(t); ev.forEach((n) => removeEventListener(n, n === 'pointermove' ? far : stop)); }, far = (m) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 8) stop(); };
+  const t = setTimeout(() => {
+    stop(); held = true; const block = (q) => q.preventDefault(), free = () => { document.removeEventListener('touchmove', block); removeEventListener('pointerup', free); removeEventListener('pointercancel', free); setTimeout(() => (held = false), 80); };
+    document.addEventListener('touchmove', block, { passive: false }); addEventListener('pointerup', free); addEventListener('pointercancel', free); navigator.vibrate?.(12); run();
+  }, ms);
+  addEventListener('pointermove', far); addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+}
+/** Iets oppakken en op een dag of tijdstip neerleggen. Met de muis meteen, op de telefoon na even vasthouden. */
+function carry(e, { text, mins = 60, off = 0, drop: put_ }) {
+  if (e.button) return; const touch = e.pointerType === 'touch', x0 = e.clientX, y0 = e.clientY; let x = x0, y = y0, live = false, spot = null, timer;
+  const fly = h('div.fly.carry', {}, text), box = h('div.draft'), clear = () => document.querySelectorAll('.over').forEach((n) => n.classList.remove('over'));
+  const paint = () => {
+    fly.style.left = x + 12 + 'px'; fly.style.top = y - 18 + 'px'; clear(); spot = null; const el = document.elementFromPoint(x, y), col = el?.closest('.tc'), day = el?.closest('.th,.day');
+    if (col) { const r = col.getBoundingClientRect(), s = Math.max(0, Math.min(1425, Math.round((((y - r.top) / r.height) * 1440 - off) / 15) * 15)); spot = { day: col.dataset.day, time: hm(s) }; box.style.top = (s / 1440) * 100 + '%'; box.style.height = (Math.min(mins, 1440 - s) / 1440) * 100 + '%'; box.textContent = `${hm(s)} ${text}`; if (box.parentNode !== col) col.append(box); } else { box.remove(); if (day) { day.classList.add('over'); spot = { day: day.dataset.day }; } }
+    fly.style.opacity = col ? 0 : 1;
+  };
+  const begin = () => { if (live) return; live = held = true; document.body.append(fly); document.body.classList.add('carrying'); paint(); timer = setInterval(() => { const g = $('.tg'); if (!g) return; const r = g.getBoundingClientRect(), top = r.top + ($('.thead', g)?.offsetHeight || 0), k = y > r.bottom - 40 ? 7 : y > top && y < top + 30 ? -7 : 0; if (k && x > r.left && x < r.right) { g.scrollTop += k; paint(); } }, 16); };
+  const move = (m) => { x = m.clientX; y = m.clientY; if (!live && !touch && Math.hypot(x - x0, y - y0) > 5) begin(); if (live) paint(); };
+  const up = (q) => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); removeEventListener('keydown', esc); clearInterval(timer); if (!live) return; live = false; clear(); fly.remove(); box.remove(); document.body.classList.remove('carrying'); setTimeout(() => (held = false), 80); if (q.type === 'pointerup' && spot) put_(spot); };
+  const esc = (k) => k.key === 'Escape' && up({ type: 'stop' });
+  if (touch) press(e, 330, begin); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('keydown', esc);
+}
+const undoable = (text, undo) => { const re = () => { save('events'); save('tasks'); refresh(...PAGES_EV); }; re(); toast(text, { label: 'Ongedaan maken', run: () => { undo(); re(); } }); };
+/** Zet alleen deze afspraken terug zoals ze waren. Wat intussen elders veranderde blijft staan. */
+const putBack = (was, ...ids) => { S.events = S.events.filter((e) => !ids.includes(e.id)); for (const e of was) if (ids.includes(e.id)) S.events.push(e); };
+const whenText = (to) => dayName(to.day) + (to.time ? ` om ${to.time}` : '');
+/** Taak op een tijdstip zet er tijd voor vast. Taak op een dag verandert alleen de datum. */
+function placeTask(t, to) {
+  t = S.tasks.find((x) => x.id === t.id); if (!t) return; const was = structuredClone(S.events), due = t.due; let b = S.events.find((e) => e.task === t.id && e.date);
+  if (to.time) { if (!b) S.events.push((b = { id: uid(), title: t.title, type: t.area === 'nexkern' ? 'nexkern' : 'anders', mins: 60, note: '', task: t.id })); b.time = to.time; } if (b) b.date = to.day; t.due = to.day;
+  undoable(`${set.streamMode && t.area === 'nexkern' ? 'Taak' : t.title}: ${whenText(to)}`, () => { putBack(was, b?.id); const x = S.tasks.find((q) => q.id === t.id); if (x) x.due = due; });
+}
+/** Verplaatst een afspraak. Bij een herhaling verschuift alleen deze ene keer. */
+function moveEvent(e, day, to) {
+  const it = S.events.find((x) => x.id === e.id); if (!it || (to.day === day && (!to.time || to.time === it.time))) return; const was = structuredClone(S.events), dues = new Map(S.tasks.filter((t) => t.ev === it.id || t.id === it.task).map((t) => [t.id, t.due])); let extra;
+  if (it.date) { moveAlong(it, to.day); it.date = to.day; if (to.time) it.time = to.time; if (it.prepped) it.prepped = [to.day]; }
+  else { const { days, weekday, from, until, every, skip, prep, prepped, ...one } = it; it.skip = [...(skip || []), day]; S.events.push({ ...one, id: (extra = uid()), date: to.day, time: to.time || it.time }); }
+  undoable(`${evName(it)}: ${whenText(to)}`, () => { putBack(was, it.id, extra); for (const t of S.tasks) if (dues.has(t.id)) t.due = dues.get(t.id); });
+}
+function stretchEvent(e, col, block, x) {
+  x.stopPropagation(); x.preventDefault(); const it = S.events.find((q) => q.id === e.id), r = col.getBoundingClientRect(), [a, b] = it.time.split(':').map(Number), from = a * 60 + b, was = it.mins; let mins = it.mins || 60; block.classList.add('draftish'); held = true;
+  const move = (m) => { mins = Math.max(15, Math.min(1440, Math.round((((m.clientY - r.top) / r.height) * 1440) / 15) * 15 - from)); block.style.height = (mins / 1440) * 100 + '%'; const s = $('span', block); if (s) s.textContent = `${it.time} tot ${plusMin(it.time, mins)}`; };
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); setTimeout(() => (held = false), 80); if (mins !== (was || 60)) { it.mins = mins; undoable(`${evName(it)}: ${dur(mins)}`, () => { const q = S.events.find((y) => y.id === it.id); if (q) q.mins = was; }); } };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+}
 function dayCell(d, off) {
-  const evs = eventsOn(d);
-  return h('div.day', { class: (off ? 'off ' : '') + (iso(d) === TODAY() ? 'now' : ''), role: 'button', tabindex: 0, 'aria-label': 'Inplannen op ' + dateNL(d), onclick: () => editEvent(null, iso(d)), onkeydown: (e) => e.key === 'Enter' && e.target === e.currentTarget && editEvent(null, iso(d)) }, h('div.row', { style: 'gap:.3rem' }, h('span.d', {}, d.getDate()), off === undefined && h('span.faint', { style: 'font-size:.7rem' }, d.toLocaleDateString('nl-NL', { weekday: 'short' }))),
-    evs.map((e) => h('button.ev', { style: `background:${EVT[e.type]?.[1] || EVT.anders[1]};text-align:left`, title: [e.time, e.title, e.note].filter(Boolean).join('\n'), onclick: (x) => { x.stopPropagation(); if (e.video) web('https://www.youtube.com/watch?v=' + e.video); else if (e.lead) editLead(S.nexkern.leads.find((l) => l.id === e.lead)); else editEvent(S.events.find((q) => q.id === e.id), iso(d)); } }, set.streamMode && e.type === 'nexkern' ? 'Afspraak' : `${e.time ? e.time + ' ' : ''}${e.title}`)));
+  const day = iso(d), tasks = tasksOn(day), left = tasks.filter((t) => !t.done).length, plan = () => editEvent(null, day);
+  return h('div.day', { 'data-day': day, class: (off ? 'off ' : '') + (day === TODAY() ? 'now' : ''), role: 'button', tabindex: 0, 'aria-label': `${dateNL(d, { weekday: 'long', day: 'numeric', month: 'long' })}${left ? `, ${left} taken` : ''}`, onclick: () => { if (!held) showDay(d); }, onkeydown: (e) => e.key === 'Enter' && e.target === e.currentTarget && showDay(d), oncontextmenu: (e) => e.preventDefault(),
+    onpointerdown: (e) => { if (!e.button && !e.target.closest('.ev')) press(e, 420, () => addEventListener('pointerup', () => setTimeout(plan, 30), { once: true })); } },
+    h('div.row', { style: 'gap:.3rem' }, h('span.d', {}, d.getDate()), off === undefined && h('span.faint', { style: 'font-size:.7rem' }, d.toLocaleDateString('nl-NL', { weekday: 'short' })), tasks.length > 0 && h('span.todo', { class: left ? '' : 'all' }, icon('check'), left || '')), eventsOn(d).map((e) => evChip(e, d)));
 }
 function comingUp() {
-  const now = new Date(), days = [...Array(45)].map((_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)).map((d) => [d, eventsOn(d)]).filter((x) => x[1].length).slice(0, 8);
-  return h('div.card.pop', { style: '--d:1;margin-top:.75rem' }, h('h3', { style: 'margin-bottom:.4rem' }, 'Komende afspraken'), days.length ? days.map(([d]) => { const c = dayCell(d); return h('div.soon', {}, h('div.dim', { style: 'font-weight:600' }, d - now < 6 * 864e5 ? `${dayName(iso(d))}, ${dateNL(d)}` : dateNL(d, { weekday: 'long', day: 'numeric', month: 'short' })), ...[...c.querySelectorAll('.ev')]); }) : h('div.dim', {}, 'Nog niets gepland. Tik op een dag om iets in te plannen.'));
+  const now = new Date(), days = [...Array(45)].map((_, i) => addDays(now, i)).map((d) => [d, eventsOn(d)]).filter((x) => x[1].length).slice(0, 8);
+  return h('div.card.pop', { style: '--d:1;margin-top:.75rem' }, h('h3', { style: 'margin-bottom:.4rem' }, 'Komende afspraken'), days.length ? days.map(([d, l]) => h('div.soon', {}, h('div.dim', { style: 'font-weight:600' }, d - now < 6 * 864e5 ? `${dayName(iso(d))}, ${dateNL(d)}` : dateNL(d, { weekday: 'long', day: 'numeric', month: 'short' })), l.map((e) => evChip(e, d)))) : h('div.dim', {}, 'Nog niets gepland. Houd een dag ingedrukt om iets in te plannen.'));
+}
+const taskLine = (t, re, day) => h('div.line.td', { class: t.done ? 'done' : '', onpointerdown: (e) => { if (!e.target.closest('.ck')) carry(e, { text: t.title, mins: S.events.find((x) => x.task === t.id)?.mins, drop: (to) => placeTask(t, to) }); } }, tick(t, 'tasks', re), h('button.grow.cut', { title: t.title, onclick: () => { if (!held) editTask(t); } }, t.title), day && t.due < day && h('span.late', {}, 'te laat'));
+/** To-dolijst van één dag. Nieuwe taken krijgen meteen die datum. */
+function dayTodo(d, roomy) {
+  const day = iso(d), re = () => refresh('agenda', 'vandaag');
+  return h('div.todos', { class: roomy ? 'roomy' : '' }, tasksOn(day).map((t) => taskLine(t, re, day)), h('input.tadd', { 'data-day': day, placeholder: '+ Taak', 'aria-label': 'Taak toevoegen op ' + dateNL(d), onkeydown: (e) => { const v = e.target.value.trim(); if (e.key !== 'Enter' || !v) return; S.tasks.unshift({ id: uid(), title: v, area: 'content', done: false, due: day }); save('tasks'); re(); setTimeout(() => $(`.tadd[data-day="${day}"]`)?.focus(), 30); } }));
+}
+let loose = !PHONE;
+/** Open taken zonder datum, om in de agenda te slepen. */
+function looseTasks() {
+  const l = openTasks().filter((t) => !t.due), re = () => refresh('agenda'); if (!l.length) return null;
+  return h('div.loose', {}, h('button.row.lt', { 'aria-expanded': String(loose), onclick: () => { loose = !loose; re(); } }, h('span.grow', {}, `Zonder datum (${l.length})`), icon(loose ? 'caret-down' : 'caret-right')), loose && [h('div.faint', { style: 'font-size:.74rem;margin-bottom:.3rem' }, PHONE ? 'Houd vast en sleep naar een tijd' : 'Sleep een taak naar een tijd'), l.map((t) => taskLine(t, re))]);
+}
+/** Blokken van een dag met begin en eind in minuten. Wat na middernacht doorloopt staat ook op de volgende dag. */
+function blocks(d) {
+  const cut = (day, from) => eventsOn(day).filter((e) => e.time).map((e) => { const [a, b] = e.time.split(':').map(Number), s = a * 60 + b - from; return { e, day, s: Math.max(0, s), t: Math.min(1440, s + (e.mins || 60)) }; });
+  const l = [...cut(addDays(d, -1), 1440), ...cut(d, 0)].filter((x) => x.t > 0 && x.s < 1440).sort((a, b) => a.s - b.s || b.t - a.t); let group = [], end = -1;
+  const close = () => { const n = Math.max(0, ...group.map((x) => x.lane + 1)); group.forEach((x) => (x.lanes = n)); group = []; };
+  for (const x of l) { const t = Math.max(x.t, x.s + 25); if (x.s >= end) close(), (end = -1); const used = group.filter((q) => Math.max(q.t, q.s + 25) > x.s).map((q) => q.lane); x.lane = 0; while (used.includes(x.lane)) x.lane++; group.push(x); end = Math.max(end, t); }
+  close(); return l;
+}
+const hm = (m) => pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60);
+/** Uren onder elkaar. Slepen of ingedrukt houden maakt een agendapunt met de lengte die je aangeeft. */
+function timeGrid(days) {
+  const now = new Date(), solo = days.length === 1, small = PHONE && days.length > 3, pct = (m) => (m / 1440) * 100 + '%';
+  const make = (col, d) => (e) => {
+    if (e.button || e.target.closest('.blk')) return; const touch = e.pointerType === 'touch', at = (y, f) => { const r = col.getBoundingClientRect(); return Math.max(0, Math.min(1440, f(((y - r.top) / r.height) * 96) * 15)); };
+    const from = at(e.clientY, Math.floor), box = h('div.draft'); let end = Math.min(1440, from + 60), live = false, y = e.clientY, timer;
+    const paint = () => { box.style.top = pct(from); box.style.height = pct(end - from); box.textContent = `${hm(from)} tot ${hm(end)}, ${dur(end - from)}`; };
+    const go_ = () => { if (live) return; live = true; col.append(box); paint(); const g = col.closest('.tg'); timer = setInterval(() => { const r = g.getBoundingClientRect(), k = y > r.bottom - 40 ? 7 : y < r.top + 40 ? -7 : 0; if (k) { g.scrollTop += k; stretch(); } }, 16); };
+    const stretch = () => { if (Math.abs(y - e.clientY) > 6 || end !== from + 60) end = Math.max(from + 15, at(y, Math.ceil)); paint(); };
+    const move = (m) => { y = m.clientY; if (!live && !touch && Math.abs(y - e.clientY) > 5) go_(); if (live) stretch(); };
+    const up = (q) => { ['pointermove', 'pointerup', 'pointercancel'].forEach((n) => removeEventListener(n, n === 'pointermove' ? move : up)); clearInterval(timer); if (!live) return; box.remove(); if (q.type === 'pointerup') setTimeout(() => editEvent(null, iso(d), { time: hm(Math.min(from, 1425)), mins: end - from }), 30); };
+    press(e, touch ? 360 : 260, go_); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  };
+  const head = days.map((d) => { const all = eventsOn(d).filter((e) => !e.time), n = tasksOn(iso(d)).filter((t) => !t.done).length;
+    return h('div.th', { 'data-day': iso(d), class: iso(d) === TODAY() ? 'now' : '' }, !solo && h('button.dh', { 'aria-label': 'Open ' + dateNL(d, { weekday: 'long', day: 'numeric', month: 'long' }), onclick: () => showDay(d) }, h('span.dim', {}, d.toLocaleDateString('nl-NL', { weekday: 'short' })), h('span.d', {}, d.getDate())), all.map((e) => evChip(e, d)), small ? n > 0 && h('span.todo', {}, icon('check'), n) : !(solo && !PHONE) && dayTodo(d), solo && PHONE && looseTasks()); });
+  const cols = days.map((d) => { const today = iso(d) === TODAY(), c = h('div.tc', { 'data-day': iso(d), class: today ? 'now' : '', oncontextmenu: (e) => e.preventDefault() }, blocks(d).map((x) => h('button.blk', { class: taskOf(x.e)?.done ? 'done' : '', onpointerdown: (q) => { const own = iso(x.day) === iso(d); if (!x.e.id || !own) return; if (q.target.matches('.rsz')) return stretchEvent(x.e, c, q.currentTarget, q); const r = q.currentTarget.getBoundingClientRect(); carry(q, { text: evName(x.e), mins: x.e.mins || 60, off: ((q.clientY - r.top) / c.offsetHeight) * 1440, drop: (to) => moveEvent(x.e, iso(d), to) }); }, style: `top:${pct(x.s)};height:${pct(Math.max(x.t - x.s, 25))};left:${(x.lane / x.lanes) * 100}%;width:${100 / x.lanes}%;--c:${evColor(x.e)}`, title: [evName(x.e), x.e.note].filter(Boolean).join('\n'), onclick: () => { if (!held) openEvent(x.e, x.day); } }, h('b', {}, evName(x.e)), !small && h('span', {}, `${x.e.time} tot ${plusMin(x.e.time, x.e.mins || 60)}`), !PHONE && x.e.id && x.t < 1440 && iso(x.day) === iso(d) && h('i.rsz'))), today && h('i.nowl', { style: `top:${pct(now.getHours() * 60 + now.getMinutes())}` })); c.addEventListener('pointerdown', make(c, d)); return c; });
+  const tpl = `grid-template-columns:${PHONE ? 2.6 : 3.2}rem repeat(${days.length},minmax(0,1fr))`;
+  const g = h('div.tg.card.pop', { onscroll: () => (gridTop = g.scrollTop) }, h('div.thead', { style: tpl }, h('span'), head), h('div.tbody', { style: tpl }, h('div.hrs', {}, [...Array(23)].map((_, i) => h('span', { style: `top:${pct((i + 1) * 60)}` }, pad(i + 1) + ':00'))), cols));
+  requestAnimationFrame(() => { const first = Math.min(...days.flatMap((d) => blocks(d).filter((x) => x.s).map((x) => x.s)), days.some((d) => iso(d) === TODAY()) ? now.getHours() * 60 : 1440, 1080), H = $('.tbody', g)?.offsetHeight || 0; g.scrollTop = gridTop ?? Math.max(0, (Math.max(0, first - 60) / 1440) * H); });
+  return g;
 }
 function agenda() {
-  const now = new Date(); month ??= new Date(now.getFullYear(), now.getMonth(), 1);
-  const s = new Date(month); s.setDate(1 - ((month.getDay() + 6) % 7)); const last = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate(), n = Math.ceil((last + ((month.getDay() + 6) % 7)) / 7) * 7;
-  const step = (k) => { month = k ? new Date(month.getFullYear(), month.getMonth() + k, 1) : null; render(undefined, false); const g = $('.cal'); if (!reduced.matches) g.animate([{ opacity: 0, transform: `translateX(${k * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
-  const m = month.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
-  return { title: m[0].toUpperCase() + m.slice(1), tools: [h('button.rb', { 'aria-label': 'Vorige maand', onclick: () => step(-1) }, icon('caret-left')), h('button.pill', { onclick: () => step(0) }, 'Vandaag'), h('button.rb', { 'aria-label': 'Volgende maand', onclick: () => step(1) }, icon('caret-right')), h('button.pill.w', { onclick: () => editEvent() }, icon('plus'), 'Inplannen')],
-    body: [h('div.calh', {}, ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map((x) => h('span', {}, x))), h('div.cal.pop', {}, [...Array(n)].map((_, i) => { const d = new Date(s.getFullYear(), s.getMonth(), s.getDate() + i); return dayCell(d, d.getMonth() !== month.getMonth()); })), PHONE && comingUp()] };
+  const view = calView(); calDay ??= midnight(); const count = { week: 7, 3: 3, dag: 1 }[view], start = view === 'week' ? monday(calDay) : calDay;
+  const slide = (k) => { const g = $('.cal,.tg'); if (k && !reduced.matches) g?.animate([{ opacity: 0, transform: `translateX(${k * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
+  const step = (k) => { calDay = !k ? midnight() : view === 'maand' ? new Date(calDay.getFullYear(), calDay.getMonth() + k, 1) : addDays(calDay, k * count); if (!k) gridTop = null; render(undefined, false); slide(k); };
+  const last = addDays(start, (count || 1) - 1), mon = (d, o) => d.toLocaleDateString('nl-NL', o), cap = (x) => x[0].toUpperCase() + x.slice(1);
+  const title = view === 'maand' ? cap(mon(calDay, { month: 'long', year: 'numeric' })) : view === 'dag' ? cap(mon(calDay, { weekday: PHONE ? 'short' : 'long', day: 'numeric', month: 'long' })) : `${start.getMonth() === last.getMonth() ? start.getDate() : mon(start, { day: 'numeric', month: 'short' })} tot ${mon(last, { day: 'numeric', month: PHONE ? 'short' : 'long' })}`;
+  const word = { maand: 'maand', week: 'week', 3: '3 dagen', dag: 'dag' }[view];
+  const tools = [segment(VIEWS, view, (v) => { set.calView = v; save('settings'); gridTop = null; render(undefined, false); }), h('button.rb.nav', { 'aria-label': `Vorige ${word}`, onclick: () => step(-1) }, icon('caret-left')), h('button.pill.tod', { 'aria-label': 'Naar vandaag', onclick: () => step(0) }, PHONE ? new Date().getDate() : 'Vandaag'), h('button.rb.nav', { 'aria-label': `Volgende ${word}`, onclick: () => step(1) }, icon('caret-right')), h('button.pill.w', { onclick: () => editEvent(null, view === 'maand' ? TODAY() : iso(calDay)) }, icon('plus'), 'Inplannen')];
+  if (view !== 'maand') {
+    const grid = timeGrid([...Array(count)].map((_, i) => addDays(start, i)));
+    if (view !== 'dag' || PHONE) return { title, tools, body: grid };
+    const l = tasksOn(iso(calDay)); return { title, tools, body: h('div.daysplit', {}, grid, h('div.card.pop', { style: '--d:1;overflow:auto' }, h('div.row', { style: 'margin-bottom:.6rem' }, h('h3.grow', { style: 'font-size:1rem' }, 'To-do'), l.length > 0 && h('span.dim.num', {}, `${l.filter((t) => t.done).length} van ${l.length} klaar`)), dayTodo(calDay, true), looseTasks())) };
+  }
+  const first = new Date(calDay.getFullYear(), calDay.getMonth(), 1), s = monday(first), n = Math.ceil((new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate() + ((first.getDay() + 6) % 7)) / 7) * 7;
+  return { title, tools, body: [h('div.calh', {}, ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map((x) => h('span', {}, x))), h('div.cal.pop', {}, [...Array(n)].map((_, i) => { const d = addDays(s, i); return dayCell(d, d.getMonth() !== first.getMonth()); })), PHONE && comingUp()] };
+}
+
+/* ---------- vandaag ---------- */
+function vandaag() {
+  const d = midnight(), day = TODAY(), now = new Date(), at = now.getHours() * 60 + now.getMinutes(), l = tasksOn(day), done = l.filter((t) => t.done).length, evs = blocks(d).map((x) => x), whole = eventsOn(d).filter((e) => !e.time);
+  const leads = set.streamMode ? [] : S.nexkern.leads.filter((x) => isOpen(x) && x.nextDate && x.nextDate <= day), next = addDays(d, 1), tom = eventsOn(next), tomT = tasksOn(iso(next)).filter((t) => !t.done), cap = (x) => x[0].toUpperCase() + x.slice(1);
+  const line = (e, from, sub, state, run) => h('button.task.slot', { class: state, onclick: run }, h('span.tm.num', {}, from), h('i.bar', { style: `background:${evColor(e)}` }), h('div.grow', {}, h('div', { style: 'font-weight:600' }, evName(e)), sub && h('div.dim', { style: 'font-size:.78rem' }, sub)), state === 'nu' && h('span.tag', {}, 'Nu bezig'));
+  const rows = [...whole.filter((e) => !e.lead).map((e) => line(e, 'dag', '', '', () => openEvent(e, d))), ...evs.map((x) => { const st = at >= x.t ? 'geweest' : at >= x.s ? 'nu' : ''; return line(x.e, x.e.time, `${dur(x.e.mins || 60)}, tot ${plusMin(x.e.time, x.e.mins || 60)}`, st, () => openEvent(x.e, x.day)); })];
+  return { title: cap(dateNL(d, { weekday: PHONE ? 'short' : 'long', day: 'numeric', month: 'long' })), tools: [!PHONE && h('button.pill', { onclick: () => showDay(midnight()) }, 'In agenda'), h('button.pill.w', { onclick: () => editEvent(null, day) }, icon('plus'), 'Inplannen')],
+    body: h('div.grid.g2', { style: 'align-items:start' },
+      h('div.card.mag.pop', {}, h('h3', { style: 'margin-bottom:.5rem' }, 'Je dag'), rows.length ? rows : h('div.dim', {}, 'Nog niets gepland vandaag.')),
+      h('div.card.pop', { style: '--d:1' }, h('div.row', {}, h('h3.grow', {}, 'To-do'), l.length > 0 && h('span.dim.num', {}, `${done} van ${l.length} klaar`)), l.length > 0 && h('div.prog', {}, h('i', { style: `width:${(done / l.length) * 100}%` })), dayTodo(d, true)),
+      !set.streamMode && h('div.card.ora.pop', { style: '--d:2' }, h('h3', { style: 'margin-bottom:.5rem' }, 'Leads opvolgen'), leads.length ? leads.map((x) => h('button.task', { onclick: () => editLead(x) }, h('div.grow', {}, h('div', { style: 'font-weight:600' }, x.name), h('div', { style: 'font-size:.78rem;opacity:.8' }, x.next || 'Opvolgen')), x.nextDate < day && h('span.tag', {}, 'te laat'))) : h('div', { style: 'opacity:.75' }, 'Niemand om op te volgen.')),
+      h('div.card.pop', { style: '--d:3' }, h('div.row', { style: 'margin-bottom:.5rem' }, h('h3.grow', {}, 'Morgen'), h('button.pill.sm', { onclick: () => showDay(next) }, 'Bekijken')), tom.map((e) => line(e, e.time || 'dag', '', '', () => openEvent(e, next))), h('div.dim', { style: 'margin-top:.4rem' }, tomT.length ? `${tomT.length} ${tomT.length === 1 ? 'taak' : 'taken'} op je lijst` : tom.length ? '' : 'Nog leeg.'))) };
 }
 
 /* ---------- documenten ---------- */
@@ -542,6 +714,21 @@ function company() {
 }
 
 /* ---------- instellingen ---------- */
+/** Meldingen op de iPhone. De server stuurt ze, dus ook als de pc uitstaat en de app dicht is. */
+function pushCard(sw, row, d) {
+  const P = hub.push, box = h('div'), pickOne = (key, label, opts) => h('select.in', { 'aria-label': label, style: 'width:9.5rem', onchange: async (e) => { const v = e.target.value; await P.prefs({ [key]: /^-?\d+$/.test(v) ? +v : v }).catch(() => toast('Opslaan lukte niet. Heb je internet?')); } }, opts.map(([v, t]) => h('option', { value: v, selected: v === P.now()[key] || null }, t)));
+  const paint = () => {
+    const on = P.on(), t = sw(on, async (v) => { try { if (v) { await P.start(); toast('Meldingen staan aan'); } else { await P.stop(); toast('Meldingen staan uit'); } } catch (e) { toast(e.message); } paint(); }, 'Meldingen');
+    box.replaceChildren(row('Meldingen', P.why() || 'Ook als de app dicht is of je pc uitstaat', P.why() ? null : t), ...(on ? [row('Voor een stream', null, pickOne('stream', 'Voor een stream', [[120, '2 uur'], [60, '1 uur'], [30, '30 min'], [15, '15 min'], [-1, 'Uit']])), row('Voor andere afspraken', null, pickOne('other', 'Voor andere afspraken', [[60, '1 uur'], [30, '30 min'], [15, '15 min'], [5, '5 min'], [-1, 'Uit']])), row('Leads opvolgen', 'Op de dag zelf', pickOne('leads', 'Leads opvolgen', [['09:00', 'om 9:00'], ['10:00', 'om 10:00'], ['12:00', 'om 12:00'], ['', 'Uit']])), row('To-do van vandaag', null, pickOne('todo', 'To-do van vandaag', [['', 'Uit'], ['08:00', 'om 8:00'], ['09:00', 'om 9:00'], ['10:00', 'om 10:00'], ['12:00', 'om 12:00']])), h('button.pill', { style: 'margin-top:.7rem', onclick: () => P.test().then(() => toast('Testmelding verstuurd'), (e) => toast(e.message)) }, 'Stuur een testmelding')] : []));
+  };
+  paint(); return h('div.card.pop', { style: `--d:${d}` }, h('h3', {}, 'Meldingen'), box);
+}
+function prepCard(d) {
+  const l = structuredClone(prepList()), keep = () => { set.prep = l; save('settings'); }, box = h('div');
+  const paint = () => box.replaceChildren(...l.map((p) => h('div.row', { style: 'padding:.3rem 0' }, h('input.in.grow', { value: p.title, 'aria-label': 'Taak', style: 'min-width:0', onchange: (e) => { p.title = e.target.value.trim() || p.title; keep(); } }), h('select.in', { 'aria-label': 'Wanneer', style: 'width:9.5rem', onchange: (e) => { p.before = +e.target.value; keep(); } }, [[0, 'dezelfde dag'], [1, '1 dag'], [2, '2 dagen'], [3, '3 dagen'], [7, 'een week']].map(([v, t]) => h('option', { value: v, selected: v === p.before || null }, t))), h('button.faint', { 'aria-label': 'Weghalen', style: 'padding:.4rem', onclick: () => { l.splice(l.indexOf(p), 1); keep(); paint(); } }, icon('x')))),
+    quick('Toevoegen', (v) => { l.push({ id: uid(), title: v, before: 1 }); keep(); paint(); }));
+  paint(); return h('div.card.pop', { style: `--d:${d}` }, h('h3', {}, 'Streamvoorbereiding'), h('div.dim', { style: 'font-size:.8rem;margin:.3rem 0 .5rem' }, 'Plan je een stream met voorbereiding, dan komen deze taken vanzelf op je to-dolijst, zoveel dagen van tevoren.'), box);
+}
 function instellingen() {
   const sw = (on, fn, label) => h('button.sw', { class: on ? 'on' : '', role: 'switch', 'aria-checked': String(!!on), 'aria-label': label, onclick: (e) => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', v); fn(v); } });
   const row = (t, s, ctl) => h('div.set', {}, h('div.grow', {}, h('div', { style: 'font-weight:600' }, t), s && h('div.dim', { style: 'font-size:.77rem' }, s)), ctl);
@@ -549,7 +736,8 @@ function instellingen() {
   const auto = sw(false, (v) => hub.autostart(v), 'Starten met Windows'); hub.autostart().then((v) => { auto.classList.toggle('on', v); auto.setAttribute('aria-checked', v); });
   if (PHONE) return { body: h('div.grid', {}, h('div.card.pop', {}, h('h3', {}, 'App'), row('Naam', 'Voor de begroeting op je overzicht', text('name', '9rem')), row('Donker', null, sw(set.theme === 'dark', () => theme(), 'Donker')), row('Streammodus', 'Verbergt Nexkern op deze telefoon', sw(set.streamMode, (v) => streamMode(v), 'Streammodus'))),
     h('div.card.pop', { style: '--d:1' }, h('h3', {}, 'Account'), row(cloud.email, SYNC[cloud.status]), h('button.pill', { onclick: () => hub.cloud.stop() }, 'Uitloggen')),
-    h('div.card.pop', { style: '--d:2' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'margin-top:.6rem' }, 'Je pc meet je streams en haalt de cijfers op. Documenten openen werkt als je pc aanstaat met de hub open. Twitch koppelen en kanalen kiezen doe je op je pc.'))) };
+    pushCard(sw, row, 2), prepCard(3),
+    h('div.card.pop', { style: '--d:4' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'margin-top:.6rem' }, 'Je pc meet je streams en haalt de cijfers op. Documenten openen werkt als je pc aanstaat met de hub open. Twitch koppelen en kanalen kiezen doe je op je pc.'))) };
   return { body: h('div.grid.g2', { style: 'align-items:start' },
     h('div.card.pop', {}, h('h3', {}, 'App'), row('iPhone', cloud.on ? `${cloud.email}. ${SYNC[cloud.status]}` : 'Open je hub ook op je telefoon', cloud.on ? h('button.pill', { onclick: phoneSheet }, 'Beheren') : h('button.pill.w', { onclick: phoneSheet }, 'Koppelen')), row('Naam', 'Voor de begroeting op je overzicht', text('name')), row('Snelkoppeling', 'Op je bureaublad en in het startmenu', h('button.pill', { onclick: makeShortcut }, 'Maken')), row('Starten met Windows', 'De hub opent vanzelf als je pc aangaat', auto),
       row('Door blijven meten', 'Bij sluiten blijft de hub bij de klok staan, zodat je streamcijfers compleet zijn', sw(set.background !== false, (v) => { set.background = v; save('settings'); }, 'Door blijven meten')), row('Achtergrond', 'Kies je eigen foto', h('div.row', {}, set.backdrop && h('button.pill', { onclick: () => { delete set.backdrop; save('settings'); applyBackdrop(); render(undefined, false); } }, 'Standaard'), h('button.pill', { onclick: async () => { const n = await hub.pickBackdrop(); if (n) { set.backdrop = n; await hub.set('settings', set); applyBackdrop(); render(undefined, false); } } }, 'Kiezen'))),
@@ -558,7 +746,8 @@ function instellingen() {
       h('div.set', { style: 'display:block' }, h('div', { style: 'font-weight:600;margin-bottom:.4rem' }, 'Privémappen'), h('input.in', { 'aria-label': 'Privémappen', value: (set.privateFolders || []).join(', '), onchange: (e) => { set.privateFolders = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); save('settings'); } }))),
     h('div.card.pop', { style: '--d:2' }, h('h3', {}, 'Kanalen'), row('Twitch', 'Voor je status, volgers en streamcijfers', text('twitch', '13rem', () => { set.twitch = set.twitch.toLowerCase(); chat.set(set.twitch); pull(true); })), row('Twitch-koppeling', linked ? 'Gekoppeld, alleen lezen' : 'Nodig voor clips, subs en nieuwe volgers', linked ? h('button.pill', { onclick: async () => { await hub.unlink(); linked = false; toast('Twitch is ontkoppeld'); render(undefined, false); } }, 'Ontkoppelen') : h('button.pill.w', { onclick: linkTwitch }, 'Koppelen')), row('YouTube-kanaal', 'Het kanaal-id, begint met UC', text('youtube', '17rem', () => pull(true))), row('Naam van dat kanaal', null, text('youtubeName')),
       null),
-    h('div.card.pop', { style: '--d:3' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'display:flex;flex-direction:column;gap:.7rem;margin-top:.7rem' }, h('div', {}, 'Je gegevens staan op je eigen pc, in Claude Docs, map Fabiannn Hub, data. Koppel je je iPhone, dan staan ze ook online achter je eigen login. Claude kan daar ook ideeën en statussen voor je bijwerken, en dat zie je meteen in de hub.'), h('div', {}, 'YouTube- en Twitch-cijfers zijn openbaar en verversen vanzelf. Zonder Twitch-koppeling komen volgers en livestatus via decapi.me.'), h('div', {}, 'Sneltoetsen: Ctrl K om te zoeken, Ctrl 1 tot 9 om te wisselen, F11 voor volledig scherm.')))) };
+    prepCard(3),
+    h('div.card.pop', { style: '--d:4' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'display:flex;flex-direction:column;gap:.7rem;margin-top:.7rem' }, h('div', {}, 'Je gegevens staan op je eigen pc, in Claude Docs, map Fabiannn Hub, data. Koppel je je iPhone, dan staan ze ook online achter je eigen login. Claude kan daar ook ideeën en statussen voor je bijwerken, en dat zie je meteen in de hub.'), h('div', {}, 'YouTube- en Twitch-cijfers zijn openbaar en verversen vanzelf. Zonder Twitch-koppeling komen volgers en livestatus via decapi.me.'), h('div', {}, 'Sneltoetsen: Ctrl K om te zoeken, Ctrl 1 tot 9 om te wisselen, F11 voor volledig scherm.')))) };
 }
 const SYNC = { uit: 'Niet gekoppeld', start: 'Bezig met verbinden', gelijk: 'Alles is gelijk', offline: 'Geen verbinding, wijzigingen gaan later mee', verlopen: 'Log opnieuw in' };
 function phoneSheet() {
@@ -611,16 +800,21 @@ async function pull(force) {
   wasLive = live;
   if (JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]) !== old && !$('#layer').children.length) refresh('overzicht', 'youtube', 'streams', 'ideeen'); else if (live && !$('#layer').children.length) refresh('overzicht', 'streams'); else chrome();
 }
-hub.onData((name, value) => { if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length) render(undefined, false); });
+hub.onData((name, value) => { if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input')) render(undefined, false); });
 hub.cloud.onChange((s) => { cloud = s; if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); });
 hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok ? 'Twitch is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (r.ok) { await pull(true); render(undefined, false); } });
 hub.onTray(() => { set.trayTold = true; save('settings'); });
 
 document.documentElement.classList.toggle('dark', set.theme === 'dark');
 applyBackdrop(); buildChrome(); $('#dock').style.setProperty('--base', '650ms'); $('#dock').classList.add('on');
-go('overzicht'); setTimeout(() => { document.body.classList.remove('booting'); $('#dock').classList.remove('on'); chrome(); }, 2300);
+const fromHash = () => { const id = location.hash.slice(1); return Array.isArray(PAGES[id]) ? id : null; };
+if (PHONE) addEventListener('hashchange', () => { const id = fromHash(); if (id) { closeLayer(); go(id); history.replaceState(null, '', location.pathname); } });
+go((PHONE && fromHash()) || 'overzicht'); if (PHONE && location.hash) history.replaceState(null, '', location.pathname); setTimeout(() => { document.body.classList.remove('booting'); $('#dock').classList.remove('on'); chrome(); }, 2300);
 addEventListener('resize', chrome); document.fonts.ready.then(chrome);
 // De pc meet en haalt cijfers op. De iPhone krijgt ze via de synchronisatie.
 if (!PHONE) { chat.set(set.twitch); pull(); setInterval(pull, 60000); }
 if (!PHONE && !set.shortcut && !set.asked) setTimeout(() => { set.asked = true; save('settings'); toast('Wil je de hub op je bureaublad?', { label: 'Ja, graag', run: makeShortcut }); }, 4500);
+navigator.serviceWorker?.addEventListener('message', (e) => { const id = e.data?.open; if (PHONE && Array.isArray(PAGES[id])) { closeLayer(); go(id); } });
+const prepTurn = () => { if (!cloud.on || cloud.status === 'gelijk') prepare(); };
+setTimeout(prepTurn, PHONE ? 12000 : 5000); setInterval(prepTurn, 30 * 6e4);
 export { chat };

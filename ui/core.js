@@ -142,20 +142,21 @@ export function closeLayer() { $('#layer').replaceChildren(); back?.focus?.(); b
 export function layer(...kids) { back = document.activeElement; $('#layer').replaceChildren(h('div.veil', { onclick: closeLayer }), ...kids); }
 
 /** Zijvenster om iets toe te voegen of te bewerken. Velden: {key,label,kind,options,ph} */
-export function sheet({ title, fields, value, save, remove, extra }) {
-  const v = structuredClone(value);
-  const body = h('div.body');
+export function sheet({ title, fields, value, save, remove, extra, after }) {
+  const v = structuredClone(value), cond = [], check = () => cond.forEach(([el, when]) => (el.hidden = !when(v)));
+  const body = h('div.body'), add = (f, el) => { body.append(el); if (f.when) cond.push([el, f.when]); if (extra && after === f.key) body.append(extra); };
   for (const f of fields) {
-    if (f.kind === 'opts') {
-      const set = h('div.opts', { role: 'group', 'aria-label': f.label });
-      const paint = () => set.replaceChildren(...f.options.map(([id, l]) => h('button', { class: v[f.key] === id ? 'on' : '', 'aria-pressed': String(v[f.key] === id), onclick: () => { v[f.key] = id; paint(); } }, l)));
-      paint(); body.append(h('div.f', {}, h('label', {}, f.label), set)); continue;
+    if (f.kind === 'opts' || f.kind === 'multi') {
+      const many = f.kind === 'multi', has = (id) => (many ? v[f.key].includes(id) : v[f.key] === id), set = h('div.opts', { role: 'group', 'aria-label': f.label });
+      const paint = () => set.replaceChildren(...f.options.map(([id, l]) => h('button', { class: has(id) ? 'on' : '', 'aria-pressed': String(has(id)), onclick: () => { v[f.key] = !many ? id : has(id) ? v[f.key].filter((x) => x !== id) : [...v[f.key], id]; paint(); check(); } }, l)));
+      paint(); add(f, h('div.f', {}, h('label', {}, f.label), set)); continue;
     }
     const inp = h(f.kind === 'area' ? 'textarea.in' : 'input.in', { type: f.kind === 'area' ? null : f.kind || 'text', placeholder: f.ph || '', id: 'f-' + f.key, oninput: (e) => { v[f.key] = e.target.value; } });
     inp.value = v[f.key] ?? '';
-    body.append(h('div.f', {}, h('label', { for: 'f-' + f.key }, f.label), inp));
+    add(f, h('div.f', {}, h('label', { for: 'f-' + f.key }, f.label), inp));
   }
-  if (extra) body.append(extra);
+  check();
+  if (extra && !after) body.append(extra);
   const ok = () => { const need = fields[0]; if (!String(v[need.key] || '').trim()) { toast(`${need.label} is nog leeg`); $('#f-' + need.key)?.focus(); return; } closeLayer(); save(v); };
   const el = h('div.sheet', { role: 'dialog', 'aria-label': title, onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.target.tagName === 'INPUT')) { e.preventDefault(); ok(); } } },
     h('header', {}, title, h('button.rb', { onclick: closeLayer, 'aria-label': 'Sluiten' }, icon('x'))), body,
