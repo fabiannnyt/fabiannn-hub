@@ -1,0 +1,61 @@
+// Geeft de iPhone-versie dezelfde functies als de app op de pc. Gegevens staan op de telefoon en lopen via sync.js gelijk.
+import { Cloud, pick } from './ui/sync.js';
+
+const K = (n) => 'hub:' + n;
+const get = (n) => { try { return JSON.parse(localStorage.getItem(K(n))); } catch { return null; } };
+const put = (n, v) => { try { localStorage.setItem(K(n), JSON.stringify(v)); } catch { /* vol geheugen: de pc heeft alles nog */ } };
+const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses'];
+const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history'];
+let onData = () => {}, onState = () => {}, timer = null, fast = 0;
+
+const local = {
+  read: (n) => (n === 'settings' ? (get(n) ? pick(get(n)) : null) : n === 'wants' ? get(n) || [] : get(n)),
+  write(n, v) { if (n === 'settings') v = { ...get(n), ...pick(v) }; put(n, v); onData(n, structuredClone(v)); },
+};
+export const cloud = new Cloud({ store: { get: () => get('sync'), set: (s) => put('sync', s) }, local, both: BOTH, take: TAKE, onState: () => onState(info()) });
+const info = () => ({ on: !!cloud.session, status: cloud.status, email: cloud.session?.email || '', at: cloud.at || 0 });
+
+async function loop() {
+  clearTimeout(timer);
+  if (document.visibilityState === 'visible') await cloud.tick();
+  clearTimeout(timer); timer = setTimeout(loop, Date.now() < fast ? 1500 : 6000);
+}
+export const begin = () => { loop(); document.addEventListener('visibilitychange', loop); addEventListener('online', loop); };
+const forget = () => { for (const k of Object.keys(localStorage)) if (k.startsWith('hub:')) localStorage.removeItem(k); };
+
+/* documenten: de pc stuurt een lijst met namen, bestanden zelf komen pas als je erop tikt */
+const files = () => get('files') || { root: 'Claude Docs', list: [] };
+const item = ([rel, size, time]) => ({ name: rel.split('/').pop(), rel, size, time, dir: false });
+const norm = (r) => String(r || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+function list(rel) {
+  rel = norm(rel); const { root, list: all } = files(), at = rel ? rel + '/' : '', dirs = new Map(), out = [];
+  for (const f of all) { if (!f[0].startsWith(at)) continue; const rest = f[0].slice(at.length), i = rest.indexOf('/'); if (i < 0) out.push(item(f)); else { const d = rest.slice(0, i); if (!dirs.has(d)) dirs.set(d, { name: d, rel: at + d, dir: true, size: 0, time: f[2] }); } }
+  const az = (a, b) => a.name.localeCompare(b.name, 'nl'); return { rel, root, items: [...[...dirs.values()].sort(az), ...out.sort(az)] };
+}
+const DOC = /\.(md|txt|docx?|xlsx?|pptx?|pdf|png|jpe?g|webp|gif|mp4|mov|webm|mp3|wav|csv)$/i;
+async function fetchDoc(rel) {
+  const id = crypto.randomUUID(); put('wants', [...local.read('wants'), { id, rel, at: Date.now(), state: 'vraag' }]);
+  fast = Date.now() + 60000; loop();
+  for (const end = Date.now() + 60000; Date.now() < end;) {
+    await new Promise((r) => setTimeout(r, 700)); const w = local.read('wants').find((x) => x.id === id);
+    if (w?.state === 'klaar') { fast = 0; try { return await cloud.download(id); } catch { throw new Error('Downloaden lukte niet'); } }
+    if (w?.state === 'fout') { fast = 0; throw new Error(w.why || 'Openen lukte niet'); }
+  }
+  put('wants', local.read('wants').filter((x) => x.id !== id)); throw new Error('Je pc antwoordt niet. Staat hij aan met de hub open?');
+}
+
+const no = async () => null;
+globalThis.hub = {
+  phone: true,
+  async all() {
+    const d = Object.fromEntries([...BOTH, ...TAKE].map((n) => [n, get(n)]));
+    if (d.live?.off) d.live = null; d.settings ??= {}; if (!d.settings.theme) d.settings.theme = 'dark'; return d;
+  },
+  async set(n, v) { if (BOTH.includes(n)) { put(n, v); clearTimeout(timer); timer = setTimeout(loop, 500); } },
+  web: async (u) => { if (/^https:\/\//.test(u)) window.open(u, '_blank', 'noopener'); },
+  list: async (r) => list(r), recent: async (n) => files().list.filter((f) => DOC.test(f[0])).slice(0, n || 12).map(item),
+  search: async (q) => { const w = q.toLowerCase().split(/\s+/); return files().list.filter((f) => w.every((x) => f[0].toLowerCase().includes(x))).slice(0, 60).map(item); },
+  fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
+  cloud: { state: async () => info(), stop: async () => { await cloud.logout(); forget(); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
+  youtube: no, twitch: no, details: no, notify: no, win: no, capture: no, autostart: no, shortcut: no, open: no, reveal: no, text: no, link: no, unlink: no, pickBackdrop: no, pickCsv: no, pickRoot: no,
+};

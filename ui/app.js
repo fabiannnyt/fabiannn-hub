@@ -1,0 +1,626 @@
+import { $, h, svg, icon, nf, short, uid, pad, iso, dateNL, ago, countUp, big, type, lineChart, donut, toast, layer, closeLayer, sheet, segment, empty, reduced, motion } from './core.js';
+import { ChatCounter } from './chat.js';
+import { record, summary, facts, series, clipsOf, tally, clock, span, upMs, keepVideos, allStreams, METRICS, metric, readExport, moment } from './stats.js';
+
+/** Zelfde code op pc en iPhone. Op de iPhone levert web/hub-web.js de functies die hier `hub` heten. */
+const PHONE = !!hub.phone;
+const S = await hub.all();
+S.cache ??= {}; S.settings ??= {}; S.nexkern ??= {};
+for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams']) S[k] ??= [];
+S.analyses ??= {}; S.nexkern.leads ??= []; S.nexkern.steps ??= [];
+let linked = await hub.linked(), cloud = await hub.cloud.state();
+const set = S.settings, chat = new ChatCounter(tally);
+let page = '', wasLive = !!S.cache.twitch?.live, muteUntilOff = false;
+
+function save(name) { hub.set(name, S[name]).catch(() => toast('Opslaan lukte niet')); chrome(); }
+const web = (u) => hub.web(u);
+const yt = () => S.cache.youtube || { videos: [], subs: null };
+const tw = () => S.cache.twitch || {};
+
+const STATUS = { jij: 'Wacht op jou', bezig: 'Bezig', klaar: 'Klaar', pauze: 'Pauze' };
+const STAGES = [['idee', 'Idee', '#ffb340'], ['uitwerken', 'Uitwerken', '#5aa7ff'], ['opnemen', 'Opnemen', '#ff5f8f'], ['monteren', 'Monteren', '#a97bff'], ['online', 'Online', '#4fd08a']];
+const TYPES = { youtube: ['YouTube', 'youtube-logo', 'pink'], tiktok: ['TikTok', 'tiktok-logo', 'black'], stream: ['Stream', 'broadcast', 'purple'] };
+const EVT = { stream: ['Stream', '#8b5cf6'], video: ['Video', '#e42a6b'], nexkern: ['Nexkern', '#e2551f'], anders: ['Anders', '#2672ee'] };
+const PAGES = {
+  overzicht: ['Overzicht', 'squares-four', overzicht], ideeen: ['Ideeën', 'lightbulb', ideeen], projecten: ['Projecten', 'kanban', projecten], taken: ['Taken', 'check-square', taken],
+  _1: null,
+  streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], agenda: ['Agenda', 'calendar-blank', agenda],
+  _2: null,
+  documenten: ['Documenten', 'folder', documenten], nexkern: ['Nexkern', 'briefcase', nexkern],
+  _3: 'end',
+  instellingen: ['Instellingen', 'gear-six', instellingen],
+};
+const DOCK = [['overzicht', 'door-open', 'home', 'Overzicht'], '|', ['streams', 'twitch-logo', 'c-purple', 'Twitch'], ['agenda', 'calendar-blank', 'c-white', 'Agenda'], ['taken', 'check-square', 'c-orange', 'Taken'], ['youtube', 'youtube-logo', 'c-pink', 'YouTube'], ['ideeen', 'lightbulb', 'c-green', 'Ideeën'], ['documenten', 'folder', 'c-blue', 'Documenten'], '|', 'now', 'shield'];
+
+/* ---------- raamwerk ---------- */
+const openTasks = () => S.tasks.filter((t) => !t.done && !(set.streamMode && t.area === 'nexkern'));
+const waiting = () => S.projects.filter((p) => p.status === 'jij' && !p.archived && !(set.streamMode && p.group === 'bedrijf'));
+/** Zet gewijzigde velden terug op het item met dit id, ook als het bestand intussen van buitenaf is bijgewerkt. */
+const put = (coll, id, v) => { const it = S[coll].find((x) => x.id === id); if (it) Object.assign(it, v); else S[coll].unshift({ ...v, id }); };
+const badge = { taken: () => openTasks().length, projecten: () => waiting().length };
+
+function buildChrome() {
+  let n = 0;
+  $('#rail').append(...Object.entries(PAGES).map(([id, p]) => p === null ? h('div.sep') : p === 'end' ? h('div.end') : h('button', { 'data-p': id, style: `--n:${n++}`, 'aria-label': p[0], onclick: () => go(id) }, icon(p[1]), h('span.lab', {}, p[0]))));
+  $('#dock').append(...DOCK.map((d, i) => {
+    const st = `--d:${i}`;
+    if (d === '|') return h('span.sp', { style: st });
+    if (d === 'now') return h('button', { id: 'now', style: st, onclick: () => go('streams') });
+    if (d === 'shield') return h('button.d.c-black', { id: 'shield', style: st, 'data-l': 'Streammodus', 'aria-label': 'Streammodus', onclick: (e) => { hop(e.currentTarget); muteUntilOff = tw().live && set.streamMode; streamMode(!set.streamMode); } }, icon('eye'));
+    return h('button.d', { class: d[2], 'data-p': d[0], 'data-l': d[3], 'aria-label': d[3], style: st, onclick: (e) => { hop(e.currentTarget); go(d[0]); } }, icon(d[1]), i === 0 && icon(d[1]));
+  }), h('i', { id: 'ind' }));
+  const D = $('#dock');
+  D.addEventListener('mousemove', (e) => { if (reduced.matches) return; for (const b of D.querySelectorAll('.d')) { const r = b.offsetLeft + D.offsetLeft - D.offsetWidth / 2 + b.offsetWidth / 2; b.style.setProperty('--m', Math.max(0, 1 - Math.abs(e.clientX - r) / 105).toFixed(3)); } });
+  D.addEventListener('mouseleave', () => D.querySelectorAll('.d').forEach((b) => b.style.setProperty('--m', 0)));
+  if (PHONE) return D.append(h('button.d.c-black', { id: 'more', 'aria-label': 'Meer', onclick: moreMenu }, icon('dots-three')));
+  $('#winctl').append(h('button.x', { 'aria-label': 'Sluiten', onclick: () => hub.win('close') }, icon('x')), h('button', { 'aria-label': 'Maximaliseren', onclick: () => hub.win('max') }, icon('corners-out')), h('button', { 'aria-label': 'Minimaliseren', onclick: () => hub.win('min') }, icon('minus')));
+}
+/** Alle pagina's op de iPhone, omdat daar geen zijbalk past. */
+function moreMenu() {
+  const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t));
+  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', ideeen: 'green', documenten: 'blue', nexkern: 'kern', projecten: 'teal' }[id] || 'black', p[0], () => go(id))),
+    it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)))));
+}
+const hop = (b) => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); };
+
+/** Werkt badges, statuspil en actieve knoppen bij. */
+function chrome() {
+  for (const b of document.querySelectorAll('#rail button')) {
+    const id = b.dataset.p, c = badge[id]?.() || 0; b.classList.toggle('on', id === page);
+    b.querySelectorAll('.bdg,.pip').forEach((x) => x.remove()); if (c) b.append(h('span.bdg', {}, c > 99 ? '99+' : c), h('span.pip'));
+  }
+  for (const b of document.querySelectorAll('#dock .d[data-p]')) { const c = badge[b.dataset.p]?.() || 0, o = b.querySelector('.n'); if (!c) o?.remove(); else if (o) o.textContent = c > 99 ? '99+' : c; else b.append(h('span.n', {}, c > 99 ? '99+' : c)); }
+  const a = $(`#dock .d[data-p="${page}"]`), ind = $('#ind'); ind.style.opacity = a?.offsetWidth ? 1 : 0; if (a?.offsetWidth) ind.style.transform = `translateX(${a.offsetLeft + a.offsetWidth / 2 - ind.offsetWidth / 2}px)`;
+  const t = tw(), sh = $('#shield'); sh.replaceChildren(icon(set.streamMode ? 'eye-slash' : 'eye')); sh.className = 'd ' + (set.streamMode ? 'c-red' : 'c-black'); sh.dataset.l = set.streamMode ? 'Streammodus staat aan' : 'Streammodus';
+  const next = nextEvent('stream');
+  $('#now').replaceChildren(h('span.ic', { class: t.live ? 'c-red live' : 'c-black' }, icon('broadcast')), h('span.grow', {}, h('div.t.cut', {}, t.live ? 'Je bent live' : 'Offline'), h('div.s.cut', {}, t.live ? t.title || '' : next ? `Volgende: ${dayName(next.date)} ${next.time || ''}` : 'Nog geen stream gepland')));
+}
+
+let going = 0;
+async function go(id, arg) {
+  const my = ++going, head = $('#head'), view = $('#view');
+  if (page && page !== id && !reduced.matches) { head.classList.add('leave'); view.classList.add('leave'); await new Promise((r) => setTimeout(r, 140)); if (my !== going) return; }
+  const fresh = page !== id; page = id;
+  render(arg, fresh);
+}
+function render(arg, fresh = true) {
+  const p = PAGES[page], view = $('#view'), top = view.scrollTop;
+  view.onscroll = null; cleanup?.(); cleanup = null;
+  $('#head').classList.remove('leave'); view.classList.remove('leave');
+  motion.still = !fresh;
+  const { title = p[0], tools = [], body } = p[2](arg);
+  const h1 = h('h1', { 'aria-label': title }, title);
+  $('#head').replaceChildren(h('span.badge', {}, icon(p[1])), h1, h('span.grow'), ...tools.filter(Boolean),
+    h('button.rb', { 'aria-label': 'Zoeken (Ctrl K)', title: 'Zoeken (Ctrl K)', onclick: palette }, icon('magnifying-glass')),
+    h('button.rb', { 'aria-label': 'Licht of donker', title: 'Licht of donker', onclick: theme }, icon(set.theme === 'dark' ? 'sun' : 'moon')),
+    h('button.rb', { 'aria-label': 'Meldingen', title: 'Meldingen', onclick: notices }, icon('bell'), waiting().length > 0 && h('span.pip')),
+    h('button', { 'aria-label': 'Instellingen', onclick: () => go('instellingen') }, h('img.ava', { src: 'assets/avatar.png', alt: '' })));
+  view.replaceChildren(...[body].flat(9).filter(Boolean)); requestAnimationFrame(() => requestAnimationFrame(() => (motion.still = false))); if (fresh) type(h1, title);
+  if (!fresh) { view.querySelectorAll('.pop,.rise').forEach((e) => (e.style.animation = 'none')); view.scrollTop = top; } else view.scrollTop = 0;
+  chrome();
+}
+let cleanup = null;
+const refresh = (...ids) => { if (ids.includes(page) && !document.querySelector('.fly')) render(undefined, false); else chrome(); };
+document.addEventListener('mousemove', (e) => { const c = e.target.closest?.('.card'); if (c) { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.x + 'px'); c.style.setProperty('--my', e.clientY - r.y + 'px'); } });
+
+/** Wisselt licht en donker met een cirkel die vanaf de knop opengaat, net als in de video. */
+async function theme(e) {
+  const r = e?.currentTarget?.getBoundingClientRect?.() || { x: innerWidth - 100, y: 40, width: 0, height: 0 };
+  const flip = () => { set.theme = set.theme === 'dark' ? 'day' : 'dark'; document.documentElement.classList.toggle('dark', set.theme === 'dark'); render(undefined, false); };
+  save('settings');
+  if (reduced.matches || !document.startViewTransition) return flip();
+  const x = r.x + r.width / 2, y = r.y + r.height / 2, R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const t = document.startViewTransition(flip); await t.ready;
+  document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 750, easing: 'cubic-bezier(.5,0,.15,1)', pseudoElement: '::view-transition-new(root)' });
+}
+function streamMode(on, quiet) {
+  set.streamMode = on; hub.set('settings', set).then(() => render(undefined, false));
+  if (!quiet) toast(on ? 'Streammodus aan: Nexkern en privémappen zijn verborgen' : 'Streammodus uit: alles is weer zichtbaar');
+}
+
+/* ---------- agenda-hulp ---------- */
+const TODAY = () => iso(new Date());
+function eventsOn(d) {
+  const day = iso(d), out = S.events.filter((e) => (e.date ? e.date === day : e.weekday === d.getDay() && !(e.skip || []).includes(day)));
+  if (!set.streamMode) for (const l of S.nexkern.leads) if (l.nextDate === day && isOpen(l)) out.push({ title: `${l.next || 'Opvolgen'}: ${l.name}`, type: 'nexkern', lead: l.id });
+  return out.concat(yt().videos.filter((v) => iso(new Date(v.published)) === day).map((v) => ({ title: v.title, type: 'video', video: v.id }))).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+}
+function nextEvent(type) {
+  const now = new Date(), hm = pad(now.getHours()) + ':' + pad(now.getMinutes());
+  for (let i = 0; i < 60; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); const e = eventsOn(d).find((x) => !x.video && !x.lead && (!type || x.type === type) && (i || !x.time || x.time > hm)); if (e) return { ...e, date: iso(d) }; }
+}
+function dayName(s) { const d = Math.round((new Date(s + 'T00:00') - new Date(TODAY() + 'T00:00')) / 864e5); return d === 0 ? 'vandaag' : d === 1 ? 'morgen' : d < 7 ? new Date(s + 'T00:00').toLocaleDateString('nl-NL', { weekday: 'long' }) : dateNL(s + 'T00:00'); }
+
+/* ---------- bewerken ---------- */
+const DICT = PHONE ? 'Tip: tik op het microfoontje op je toetsenbord om in te spreken.' : 'Tip: druk op Windows + H om in te spreken.';
+function editIdea(i, stage = 'idee') {
+  const isNew = !i;
+  sheet({ title: isNew ? 'Nieuw idee' : 'Idee', value: i || { title: '', type: 'youtube', stage, note: '', date: '' },
+    fields: [{ key: 'title', label: 'Titel', ph: 'Waar gaat het over?' }, { key: 'type', label: 'Voor', kind: 'opts', options: Object.entries(TYPES).map(([k, v]) => [k, v[0]]) }, { key: 'stage', label: 'Fase', kind: 'opts', options: STAGES.map((s) => [s[0], s[1]]) }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }, { key: 'date', label: 'Streefdatum', kind: 'date' }],
+    save: (v) => { if (isNew) S.ideas.unshift({ id: uid(), ...v }); else { v.tag = ''; put('ideas', i.id, v); } save('ideas'); toast(isNew ? 'Idee toegevoegd' : 'Opgeslagen'); refresh('ideeen', 'overzicht'); },
+    remove: isNew ? null : () => drop('ideas', i, 'Idee', 'ideeen') });
+}
+function drop(coll, item, label, ...pages) {
+  const at = S[coll].findIndex((x) => x.id === item.id); if (at < 0) return; S[coll].splice(at, 1); save(coll); refresh('overzicht', ...pages);
+  toast(`${label} verwijderd`, { label: 'Ongedaan maken', run: () => { S[coll].splice(at, 0, item); save(coll); refresh('overzicht', ...pages); } });
+}
+function editTask(t, area = 'content') {
+  const isNew = !t;
+  sheet({ title: isNew ? 'Nieuwe taak' : 'Taak', value: t || { title: '', area, due: '', note: '' }, fields: [{ key: 'title', label: 'Taak', ph: 'Wat moet er gebeuren?' }, { key: 'area', label: 'Bij', kind: 'opts', options: [['content', 'Content'], ['nexkern', 'Nexkern']] }, { key: 'due', label: 'Deadline', kind: 'date' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }],
+    save: (v) => { if (isNew) S.tasks.unshift({ id: uid(), done: false, ...v }); else put('tasks', t.id, v); save('tasks'); refresh('taken', 'overzicht', 'nexkern'); }, remove: isNew ? null : () => drop('tasks', t, 'Taak', 'taken', 'nexkern') });
+}
+function editProject(p, group = 'content') {
+  const isNew = !p;
+  const mine = () => S.tasks.filter((t) => t.project === p?.id), list = h('div');
+  const paint = () => list.replaceChildren(...mine().map((t) => h('div.task', { class: t.done ? 'done' : '' }, tick(t, 'tasks', () => refresh('overzicht')), h('div.grow', {}, h('div.t', { style: 'font-weight:570' }, t.title), t.note && h('div.dim', { style: 'font-size:.76rem' }, t.note)), h('button.faint', { 'aria-label': 'Taak weghalen', style: 'padding:.4rem', onclick: () => { S.tasks = S.tasks.filter((x) => x.id !== t.id); save('tasks'); paint(); } }, icon('x')))),
+    h('div', { style: 'height:.6rem' }), quick('Taak toevoegen', (v) => { S.tasks.push({ id: uid(), title: v, area: p.group === 'bedrijf' ? 'nexkern' : 'content', done: false, project: p.id }); save('tasks'); paint(); }));
+  if (!isNew) paint();
+  const extra = !isNew && h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.f', {}, h('label', {}, 'Taken'), list), h('div.f', {}, h('label', {}, 'Openen'), h('div.opts', {}, ...(p.links || []).map((l) => h('button', { onclick: () => web(l.url) }, l.label)), p.folder && h('button', { onclick: () => { closeLayer(); go('documenten', { rel: p.folder }); } }, 'Map'))));
+  sheet({ title: isNew ? 'Nieuw project' : p.name, value: p || { name: '', group, status: 'bezig', now: '', next: '', color: group === 'content' ? 'blue' : 'kern', icon: group === 'content' ? 'rocket-launch' : 'briefcase', links: [] },
+    fields: [{ key: 'name', label: 'Naam' }, { key: 'status', label: 'Status', kind: 'opts', options: Object.entries(STATUS) }, { key: 'now', label: 'Nu', kind: 'area' }, { key: 'next', label: 'Volgende stap', kind: 'area' }, { key: 'group', label: 'Groep', kind: 'opts', options: [['content', 'Content'], ['bedrijf', 'Bedrijf']] }], extra,
+    save: (v) => { if (isNew) S.projects.push({ id: uid(), ...v }); else put('projects', p.id, v); save('projects'); refresh('projecten', 'overzicht'); }, remove: isNew ? null : () => drop('projects', p, 'Project', 'projecten') });
+}
+function editEvent(e, date = TODAY()) {
+  const isNew = !e, v0 = e ? { ...e, repeat: e.date ? 'nee' : 'ja', date: e.date || date } : { title: '', type: 'stream', date, time: '', repeat: 'nee', note: '' };
+  sheet({ title: isNew ? 'Inplannen' : 'Afspraak', value: v0, fields: [{ key: 'title', label: 'Titel', ph: 'Bijvoorbeeld: toernooistream' }, { key: 'type', label: 'Soort', kind: 'opts', options: Object.entries(EVT).map(([k, x]) => [k, x[0]]) }, { key: 'date', label: 'Datum', kind: 'date' }, { key: 'time', label: 'Tijd', kind: 'time' }, { key: 'repeat', label: 'Elke week op deze dag', kind: 'opts', options: [['nee', 'Nee'], ['ja', 'Ja']] }, { key: 'note', label: 'Notities', kind: 'area' }],
+    save: ({ repeat, ...v }) => { v.date ||= TODAY(); if (repeat === 'ja') { v.weekday = new Date(v.date + 'T00:00').getDay(); delete v.date; } else delete v.weekday; if (isNew) S.events.push({ id: uid(), ...v }); else { S.events = S.events.filter((x) => x.id !== e.id); S.events.push({ ...v, id: e.id }); } save('events'); refresh('agenda', 'streams', 'overzicht'); }, remove: isNew ? null : () => drop('events', e, 'Afspraak', 'agenda', 'streams') });
+}
+const tick = (t, coll, after) => h('button.ck', { class: t.done ? 'on' : '', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': t.title, onclick: (e) => { e.stopPropagation(); t.done = !t.done; e.currentTarget.classList.toggle('on', t.done); e.currentTarget.closest('.task,.line')?.classList.toggle('done', t.done); save(coll); setTimeout(after, 380); } }, icon('check'));
+
+/* ---------- overzicht ---------- */
+let ovT = null;
+const goalOf = (n, step = 100) => (Math.floor(n / step) + 1) * step;
+/** Volgers per dag over de laatste 30 dagen, teruggerekend vanaf het huidige aantal. */
+function followSeries() {
+  const d = S.twitch?.followDays; if (!d) return []; let n = tw().followers ?? S.twitch.followers ?? 0; const out = [], now = new Date();
+  for (let i = 0; i < 30; i++) { const x = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), k = d[iso(x)] || 0; out.unshift({ label: dateNL(x), value: n, title: dateNL(x, { weekday: 'long', day: 'numeric', month: 'long' }), sub: `${nf(n)} volgers, ${k} nieuw` }); n -= k; } return out;
+}
+const twEmpty = (t, s) => h('div.empty', { style: 'padding:.5rem' }, icon('broadcast'), h('b', {}, t), h('div', {}, s), !linked && h('button.pill.w', { style: 'margin-top:.4rem', onclick: (e) => { e.stopPropagation(); linkTwitch(); } }, 'Twitch koppelen'));
+/** Meest bruikbare cijfers om streams mee te vergelijken: het eerste waar genoeg van bekend is. */
+const metricsOf = (l) => Object.keys(METRICS).filter((k) => l.filter((s) => metric(s, k) != null).length >= 2);
+const metricChart = (all, k, max, onpick, sel) => {
+  const l = all.filter((s) => metric(s, k) != null).slice(0, max).reverse();
+  return lineChart(l.map((s) => ({ id: s.id, label: dateNL(s.start), value: metric(s, k), title: s.title, sub: `${dateNL(s.start, { weekday: 'long', day: 'numeric', month: 'long' })}, ${nf(metric(s, k))} ${METRICS[k][1]}` })), { onpick, marks: l.map((s, i) => ({ i, id: s.id })).filter((m) => m.id === sel) });
+};
+function twitchCard() {
+  const t = tw(), all = allStreams(S), keys = metricsOf(all).slice(0, 4), box = h('div', { style: 'flex:1;display:flex;flex-direction:column;min-height:0' }); if (!keys.includes(ovT)) ovT = keys[0];
+  const draw = () => {
+    if (!ovT) return box.replaceChildren(twEmpty('Klaar voor je volgende stream', 'Na je streams zie je hier grafieken van hoe het ging.'));
+    const l = all.filter((s) => metric(s, ovT) != null).slice(0, 12), avg = l.reduce((a, s) => a + metric(s, ovT), 0) / l.length;
+    box.replaceChildren(h('div.row', {}, big(avg), h('span.dim.cut', { style: 'font-size:.78rem' }, `${METRICS[ovT][1]} per stream, laatste ${l.length}`)), metricChart(all, ovT, 12, (d) => go('streams', { tab: 'cijfers', id: d.id })));
+  };
+  draw();
+  return h('div.card.mag.lift.pop', { style: '--d:0', onclick: () => go('streams', { tab: 'cijfers' }) }, h('div.row', { style: 'margin-bottom:.35rem' }, h('h3.grow', {}, t.live && h('span.dot.live', { style: '--c:#ff3b5c;margin-right:.3rem' }), 'Je streams', icon('caret-right')), keys.length > 1 && h('div', { onclick: (e) => e.stopPropagation() }, segment(keys.map((k) => [k, METRICS[k][0]]), ovT, (x) => { ovT = x; draw(); }))), box);
+}
+function overzicht() {
+  const hr = new Date().getHours(), t = tw(), Y = yt(), N = S.nexkern, hide = set.streamMode;
+  const title = `${hr < 6 ? 'Goedenacht' : hr < 12 ? 'Goedemorgen' : hr < 18 ? 'Goedemiddag' : 'Goedenavond'}${PHONE ? '' : ', ' + (set.name || 'Fabiannn')}`;
+  const card = (cls, d, name, to, ...k) => h('div.card.lift.pop', { class: cls, style: `--d:${d}`, tabindex: 0, role: 'link', 'aria-label': name, onclick: () => go(...[to].flat()), onkeydown: (e) => e.key === 'Enter' && e.target === e.currentTarget && go(...[to].flat()) }, h('h3', {}, name, icon('caret-right')), ...k);
+  const bars = (rows) => { const mx = Math.max(...rows.map((r) => r[1]), 1); return h('div', { style: 'flex:1;display:flex;flex-direction:column;justify-content:space-evenly;margin-top:.3rem' }, rows.map(([l, n, c, r], i) => h('div', {}, h('div.row', { style: 'font-size:.78rem;font-weight:600;margin-bottom:.28rem' }, h('span.grow', {}, l), r && h('span.dim', {}, r), h('span.num', {}, n)), h('div.bar', {}, h('i', { style: `--d:${i};width:${(n / mx) * 100}%;background:${c}` }))))); };
+  const BL = ['#fff', '#3f83f5', '#1f55d8', '#0c2f94'];
+
+  // Twitch: volgers, subs en volgende stream
+  const g = goalOf(t.followers || 0), nx = nextEvent('stream'), newClips = (S.twitch?.clips || []).filter((c) => Date.now() - new Date(c.at) < 7 * 864e5).length;
+  const line = (ic, l, v) => h('div.row', { style: 'font-size:.8rem' }, icon(ic), h('span.dim.grow', {}, l), h('b.cut', {}, v));
+  const channel = card('grn', 1, 'Je kanaal', 'streams', h('div.row', {}, t.followers != null ? big(t.followers) : h('div.big', {}, '?'), h('span.dim', { style: 'font-size:.78rem' }, 'volgers')), h('div.bar', { style: 'background:rgba(255,255,255,.14);margin:.55rem 0 .35rem;height:.7rem;flex:none' }, h('i', { style: `width:${Math.max(3, (t.followers || 0) - g + 100)}%;background:linear-gradient(90deg,#ffa574,#ffd0a8)` })), h('div.dim', { style: 'font-size:.75rem' }, `Nog ${nf(g - (t.followers || 0))} tot ${nf(g)}`),
+    h('div', { style: 'margin-top:auto;display:flex;flex-direction:column;gap:.6rem' }, line('broadcast', 'Status', t.live ? 'Je bent live' : 'Offline'), S.twitch?.subs != null && line('star', 'Subs', nf(S.twitch.subs)), linked && line('video-camera', 'Clips deze week', nf(newClips)), line('calendar-blank', 'Volgende', nx ? `${dayName(nx.date)} ${nx.time || ''}` : 'niet gepland'), S.streams[0] && !linked && line('users', 'Laatste stream', `${nf(S.streams[0].avg)} gemiddeld`)));
+
+  // Nexkern: pijplijn en opvolging. In streammodus komen hier ideeën en je beste video's.
+  const open = N.leads.filter(isOpen), mrr = N.leads.filter((l) => l.stage === 'klant').reduce((a, l) => a + num(l.monthly), 0), ideasOpen = S.ideas.filter((i) => i.stage !== 'online').length;
+  const ideaRows = STAGES.slice(0, 4).map((s, i) => [s[1], S.ideas.filter((x) => x.stage === s[0]).length, BL[i]]);
+  const ideas = (cls, d) => card(cls, d, 'Ideeën', 'ideeen', h('div.row', {}, big(ideasOpen), h('span.dim', { style: 'font-size:.78rem' }, 'in de maak')), bars(cls === 'blu' ? ideaRows : ideaRows.map((r, i) => [r[0], r[1], STAGES[i][2]])));
+  const crm = card('blu', 2, 'Nexkern CRM', ['nexkern', { tab: 'crm' }], h('div.row', {}, big(open.reduce((a, l) => a + num(l.monthly), 0), euro), h('span.dim', { style: 'font-size:.78rem' }, 'per maand mogelijk')), N.leads.length ? bars(LEADS.slice(0, 4).map(([id, l], i) => { const x = N.leads.filter((q) => q.stage === id); return [l, x.length, BL[i], x.length ? euro(x.reduce((a, q) => a + num(q.monthly), 0)) : '']; })) : h('div.empty', { style: 'padding:.4rem;color:inherit' }, icon('handshake'), h('b', { style: 'color:inherit' }, 'Nog geen leads'), h('button.pill.sm', { style: 'background:#0c1c3a;color:#fff', onclick: (e) => { e.stopPropagation(); editLead(); } }, icon('plus'), 'Eerste lead')), mrr > 0 && h('div', { style: 'font-size:.78rem;font-weight:620;margin-top:.5rem' }, `Klanten: ${euro(mrr)} per maand`));
+
+  const todo = [...followUps().map((l) => ({ l })), ...waiting().filter((p) => !openTasks().some((x) => x.project === p.id)).map((p) => ({ p })), ...openTasks().sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).map((x) => ({ t: x }))];
+  const row = (cls, ic, t1, t2, btn, run) => h('div.line', {}, h('span.ic', { class: cls }, icon(ic)), h('div.grow', {}, h('div.t.cut', { title: t1 }, t1), h('div.s.cut', { title: t2 }, t2)), h('button.pill.w.sm', { onclick: run }, btn));
+  const wait = h('div.card.pop', { style: '--d:3' }, h('div.row', {}, h('h3.grow', {}, 'Wacht op jou'), h('button.dim', { style: 'font-size:.78rem;font-weight:600', onclick: () => go('taken') }, `Alle ${todo.length}`)),
+    h('div', { style: 'flex:1;overflow:hidden;margin-top:.3rem' }, todo.length ? todo.slice(0, 5).map(({ l, p, t: x }) => l ? row('c-kern', 'phone', l.name, `${l.next || 'Opvolgen'}, ${dayName(l.nextDate)}`, 'Open', () => editLead(l)) : p ? row('c-' + p.color, p.icon, p.name, p.next, 'Open', () => editProject(p))
+      : row(x.area === 'nexkern' ? 'c-kern' : 'c-teal', x.area === 'nexkern' ? 'briefcase' : 'check-square', x.title, x.due ? 'Deadline ' + dayName(x.due) : x.area === 'nexkern' ? 'Nexkern' : 'Content', 'Klaar', () => { put('tasks', x.id, { done: true }); save('tasks'); refresh('overzicht'); toast('Afgevinkt', { label: 'Ongedaan maken', run: () => { put('tasks', x.id, { done: false }); save('tasks'); refresh('overzicht'); } }); })) : empty('check-square', 'Niets dat op je wacht')));
+  const nDone = N.steps.filter((s) => s.done).length;
+  const steps = card('ora', 4, 'Nexkern opstarten', ['nexkern', { tab: 'bedrijf' }], h('div.row', {}, h('div.big', {}, `${nDone} van ${N.steps.length}`), h('span.dim', { style: 'font-size:.78rem' }, 'stappen klaar')), h('div.bar', { style: 'margin:.55rem 0 .5rem;background:rgba(58,28,2,.17);flex:none' }, h('i', { style: `width:${(nDone / (N.steps.length || 1)) * 100}%;background:#3a1c02` })),
+    h('div', { style: 'flex:1;overflow:hidden', onclick: (e) => e.stopPropagation() }, N.steps.filter((s) => !s.done).slice(0, 4).map((s) => h('div.line', { style: 'padding:.32rem 0;gap:.6rem' }, h('button.ck', { style: 'border-color:rgba(58,28,2,.5)', role: 'checkbox', 'aria-checked': 'false', 'aria-label': s.title, onclick: (e) => { s.done = true; e.currentTarget.classList.add('on'); save('nexkern'); setTimeout(() => refresh('overzicht'), 380); } }, icon('check')), h('span', { style: 'font-size:.79rem;font-weight:580;line-height:1.3' }, s.title)))));
+  const vids = Y.videos.slice(0, 10).reverse(), all = Y.videos.slice().sort((a, b) => b.views - a.views), tot = all.reduce((a, v) => a + v.views, 0), dc = ['#fff', '#e23b2e', '#7a2f06'];
+  const youtube = card('cha', 5, 'YouTube', 'youtube', h('div.row', {}, big(Y.subs || 0), h('span.dim', { style: 'font-size:.78rem' }, 'abonnees'), h('span.grow'), h('span.dim', { style: 'font-size:.74rem' }, `${short(tot)} weergaven`)), lineChart(vids.map((v) => ({ label: dateNL(v.published), value: v.views, title: v.title, sub: `${nf(v.views)} weergaven`, id: v.id })), { color: '#ff5f8f', onpick: (v) => web('https://www.youtube.com/watch?v=' + v.id) }));
+  const share = (d) => card('ora', d, 'Best bekeken', 'youtube', h('div.row', { style: 'flex:1;gap:1rem;min-height:0' }, donut([...all.slice(0, 3).map((v, i) => ({ value: v.views, color: dc[i] })), { value: tot - all.slice(0, 3).reduce((a, v) => a + v.views, 0), color: 'rgba(58,28,2,.17)' }], [short(tot), 'weergaven']),
+    h('div.grow', { style: 'display:flex;flex-direction:column;gap:.55rem;font-size:.74rem' }, all.slice(0, 3).map((v, i) => h('div', { style: 'display:flex;gap:.45rem;min-width:0' }, h('span.dot', { style: `--c:${dc[i]};margin-top:.3rem` }), h('div', { style: 'min-width:0' }, h('div', { title: v.title, style: 'font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' }, v.title), h('b.num', {}, nf(v.views))))))));
+  const plan = h('div.card.pop', { style: '--d:6;grid-column:span 2' }, h('div.row', {}, h('h3.grow', {}, 'Komende 7 dagen'), h('button.pill.sm', { onclick: () => go('agenda') }, 'Agenda'), h('button.pill.sm', { onclick: () => editEvent() }, icon('plus'), 'Inplannen')), h('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);gap:.4rem;flex:1;margin-top:.8rem' }, [...Array(7)].map((_, i) => { const n = new Date(); return dayCell(new Date(n.getFullYear(), n.getMonth(), n.getDate() + i)); })));
+  const docs = h('div.card.pop', { style: `--d:8;grid-column:span ${hide ? 3 : 2}` }, h('h3', {}, 'Laatste documenten'), h('div', { style: 'flex:1;overflow:hidden;margin-top:.3rem' }));
+  hub.recent(5).then((l) => docs.lastChild.replaceChildren(...l.map((f) => h('button.line', { style: 'width:100%;text-align:left;padding:.34rem 0', onclick: () => preview(f) }, h('span.ic', { class: 'c-' + kind(f.name)[1], style: 'width:1.9rem;height:1.9rem;font-size:.9rem' }, icon(kind(f.name)[0])), h('div.grow', {}, h('div.t.cut', {}, f.name), h('div.s', {}, ago(f.time))))))).catch(() => {});
+  return { title, tools: [h('button.pill.w', { onclick: addMenu }, icon('plus'), 'Toevoegen')], body: h('div', { id: 'ov' }, twitchCard(), channel, hide ? ideas('blu', 2) : crm, wait, hide ? share(4) : steps, youtube, plan, hide ? null : ideas('', 7), docs, !hide && share(9)) };
+}
+function menu(e, items) {
+  const r = e.currentTarget.getBoundingClientRect(), m = h('div.menu', { style: `top:${r.bottom + 10}px;right:${Math.max(16, innerWidth - r.right - 40)}px` }, items); layer(m); m.querySelector('button')?.focus();
+}
+const mi = (ic, color, t, s, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + color }, icon(ic)), h('span.grow', {}, h('div', { style: 'font-weight:600' }, t), s && h('div.dim', { style: 'font-size:.75rem' }, s)));
+const addMenu = (e) => menu(e, [mi('lightbulb', 'green', 'Idee', 'Voor een video, TikTok of stream', () => editIdea()), mi('check-square', 'orange', 'Taak', null, () => editTask()), mi('calendar-blank', 'white', 'Inplannen', 'Stream, upload of afspraak', () => editEvent()), mi('briefcase', 'kern', 'Lead', 'Nieuw bedrijf voor Nexkern', () => editLead()), mi('kanban', 'blue', 'Project', null, () => editProject())]);
+function notices(e) {
+  const l = waiting(), due = openTasks().filter((t) => t.due && t.due <= TODAY());
+  const items = [tw().live && mi('broadcast', 'red', 'Je bent live', tw().uptime, () => go('streams')), ...due.map((t) => mi('flag', 'orange', t.title, 'Deadline ' + dayName(t.due), () => go('taken'))), ...followUps().map((x) => mi('briefcase', 'kern', x.name, x.next || 'Opvolgen', () => editLead(x))), ...l.map((p) => mi(p.icon, p.color, p.name, p.next, () => editProject(p)))].filter(Boolean);
+  menu(e, items.length ? items : [h('div', { style: 'padding:1rem;text-align:center' }, 'Je bent helemaal bij.')]);
+}
+
+/* ---------- ideeën ---------- */
+let ideaType = 'alles';
+function ideeen() {
+  const list = (st) => S.ideas.filter((i) => i.stage === st && (ideaType === 'alles' || i.type === ideaType));
+  const board = h('div.board', {}, STAGES.map(([id, name, color], c) => {
+    const items = list(id), vids = id === 'online' && ideaType !== 'tiktok' && ideaType !== 'stream' ? yt().videos.slice(0, 6) : [];
+    return h('div.col.pop', { style: `--d:${c}`, 'data-stage': id }, h('header', {}, h('span.dot', { style: `--c:${color}` }), name, h('span.n.num', {}, items.length + vids.length)),
+      h('div.list', {}, items.map(ideaCard), vids.map((v) => h('button.idea', { style: 'cursor:pointer', onclick: () => web('https://www.youtube.com/watch?v=' + v.id) }, h('div.row', { style: 'align-items:flex-start' }, h('span.ic.c-pink', {}, icon('youtube-logo')), h('div.grow', {}, h('div.t', {}, v.title), h('div.nt', {}, `${nf(v.views)} weergaven, ${ago(v.published)}`)))))),
+      id !== 'online' && h('button.add', { style: 'margin-top:.5rem', onclick: () => editIdea(null, id) }, icon('plus'), 'Idee'));
+  }));
+  board.addEventListener('pointerdown', drag(() => S.ideas, (l) => { S.ideas = l; save('ideas'); }));
+  return { tools: [h('button.pill.w', { onclick: () => editIdea() }, icon('plus'), 'Nieuw idee'), segment([['alles', 'Alles'], ...Object.entries(TYPES).map(([k, v]) => [k, v[0]])], ideaType, (t) => { ideaType = t; render(undefined, false); })].reverse(), body: board };
+}
+function ideaCard(i) {
+  const T = TYPES[i.type] || TYPES.youtube;
+  return h('button.idea', { 'data-id': i.id, onclick: () => { if (!dragged) editIdea(i); }, onkeydown: (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const k = STAGES.findIndex((s) => s[0] === i.stage) + d; if (STAGES[k]) { i.stage = STAGES[k][0]; save('ideas'); render(undefined, false); $(`[data-id="${i.id}"]`)?.focus(); } } } },
+    h('div.row', { style: 'align-items:flex-start' }, h('span.ic', { class: 'c-' + T[2] }, icon(T[1])), h('div.grow', {}, h('div.t', {}, i.title), i.note && h('div.nt', {}, i.note))), (i.tag || i.date) && h('div.row', { style: 'gap:.35rem;flex-wrap:wrap' }, i.date && h('span.tag', {}, icon('calendar-blank'), dayName(i.date)), i.tag && h('span.tag', {}, icon('sparkle'), i.tag)));
+}
+let dragged = false;
+/** Kaarten slepen: de kaart zweeft mee en de rest schuift soepel op. */
+const drag = (get, put_) => function (e) {
+  const el = e.target.closest('.idea[data-id]'); if (!el || e.button) return; dragged = false; if (e.pointerType === 'touch') return hold(el, e, get, put_); lift(el, e, get, put_);
+};
+/** Op een aanraakscherm eerst even vasthouden, zodat scrollen gewoon blijft werken. */
+function hold(el, e, get, put_) {
+  const stop = () => { clearTimeout(t); removeEventListener('pointermove', far); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); };
+  const far = (m) => { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 8) stop(); };
+  const t = setTimeout(() => { stop(); const block = (x) => x.preventDefault(), free = () => { document.removeEventListener('touchmove', block); removeEventListener('pointerup', free); removeEventListener('pointercancel', free); }; document.addEventListener('touchmove', block, { passive: false }); addEventListener('pointerup', free); addEventListener('pointercancel', free); lift(el, e, get, put_, true); }, 330);
+  addEventListener('pointermove', far); addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+}
+function lift(el, e, get, put_, now) {
+  const x0 = e.clientX, y0 = e.clientY, r = el.getBoundingClientRect(), board = el.closest('.board'); let fly, target, last = e, edge = null;
+  const flip = (fn) => { const cards = [...document.querySelectorAll('.idea[data-id]')], a = cards.map((c) => c.getBoundingClientRect()); fn(); if (reduced.matches) return; cards.forEach((c, i) => { const b = c.getBoundingClientRect(), dx = a[i].x - b.x, dy = a[i].y - b.y; if (dx || dy) c.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' }); }); };
+  const move = (m) => {
+    last = m; if (!fly) { if (!now && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return; dragged = true; fly = el.cloneNode(true); fly.classList.add('fly'); fly.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.width}px`; document.body.append(fly); el.classList.add('ghost'); }
+    fly.style.transform = `translate(${m.clientX - x0}px,${m.clientY - y0}px)`;
+    const col = document.elementFromPoint(m.clientX, m.clientY)?.closest('.col'); document.querySelectorAll('.col').forEach((c) => c.classList.toggle('over', c === col)); if (!col) return;
+    const L = $('.list', col), after = [...L.children].find((c) => c !== el && (!c.dataset.id || m.clientY < c.getBoundingClientRect().y + c.offsetHeight / 2)) || null;
+    target = col.dataset.stage; if (el.parentNode !== L || el.nextElementSibling !== after) flip(() => L.insertBefore(el, after));
+  };
+  const end = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); clearInterval(edge); if (!fly) return;
+    const b = el.getBoundingClientRect(), done = () => {
+      fly.remove(); el.classList.remove('ghost');
+      const order = [...document.querySelectorAll('.idea[data-id]')].map((c) => c.dataset.id), all = get(), it = all.find((i) => i.id === el.dataset.id);
+      if (it) { if (target && it.stage !== target) { it.stage = target; it.moved = TODAY(); } const seen = all.filter((i) => order.includes(i.id)).sort((p, q) => order.indexOf(p.id) - order.indexOf(q.id)); let n = 0; put_(all.map((i) => (order.includes(i.id) ? seen[n++] : i))); }
+      render(undefined, false); setTimeout(() => (dragged = false), 0);
+    };
+    fly.style.rotate = '0deg'; fly.style.scale = '1'; const a = fly.animate([{ transform: fly.style.transform }, { transform: `translate(${b.x - r.x}px,${b.y - r.y}px)` }], { duration: reduced.matches ? 1 : 260, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }); a.onfinish = done;
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  if (now) { move(e); edge = setInterval(() => { const d = last.clientX < 46 ? -1 : last.clientX > innerWidth - 46 ? 1 : 0; if (d) { board.scrollLeft += d * 9; move(last); } }, 16); board.style.scrollSnapType = 'none'; }
+}
+
+/* ---------- projecten ---------- */
+function projecten() {
+  const card = (p, d) => h('div.card.lift.pop', { style: `--d:${d};display:flex;flex-direction:column;gap:.75rem;min-height:12.5rem`, tabindex: 0, role: 'button', onclick: () => editProject(p), onkeydown: (e) => e.key === 'Enter' && e.target === e.currentTarget && editProject(p) },
+    h('div.row', {}, h('span.ic', { class: 'c-' + p.color }, icon(p.icon)), h('div.grow.cut', { style: 'font-weight:620;font-size:1rem' }, p.name), h('span.tag', { class: 'st-' + p.status }, h('span.dot'), STATUS[p.status])),
+    h('div.dim', {}, p.now), h('div', { style: 'margin-top:auto' }, h('div.faint', { style: 'font-size:.72rem;font-weight:600' }, 'Volgende stap'), h('div', { style: 'font-weight:560' }, p.next || 'Nog niets ingevuld')),
+    h('div.row', { style: 'flex-wrap:wrap;gap:.4rem' }, (p.links || []).map((l) => h('button.pill.sm', { onclick: (e) => { e.stopPropagation(); web(l.url); } }, l.label, icon('arrow-up-right'))), p.folder && h('button.pill.sm', { onclick: (e) => { e.stopPropagation(); go('documenten', { rel: p.folder }); } }, icon('folder'), 'Map')));
+  let d = 0; const group = (id, name) => { const l = S.projects.filter((p) => p.group === id && !p.archived); return [h('div.sec', {}, name, h('span.faint', {}, l.length)), h('div.grid.g3', {}, l.map((p) => card(p, d++)), h('button.add.pop', { style: `--d:${d};min-height:12.5rem;border-radius:1.25rem`, onclick: () => editProject(null, id) }, icon('plus'), 'Project'))]; };
+  return { tools: [h('button.pill.w', { onclick: () => editProject() }, icon('plus'), 'Nieuw project')], body: [...group('content', 'Content'), ...(set.streamMode ? [h('div.sec', {}, icon('eye-slash'), 'Bedrijf is verborgen in streammodus')] : group('bedrijf', 'Bedrijf'))] };
+}
+
+/* ---------- taken ---------- */
+const taskRow = (t, i, after) => h('div.task.rise', { class: t.done ? 'done' : '', style: `--d:${i}`, onclick: () => editTask(t) }, tick(t, 'tasks', after), h('div.grow', {}, h('div.t', { style: 'font-weight:570' }, t.title), t.note && h('div.dim.cut', { style: 'font-size:.76rem' }, t.note)), t.project && S.projects.some((p) => p.id === t.project) && h('span.tag.wide', {}, S.projects.find((p) => p.id === t.project).name), t.due && h('span.tag', { style: !t.done && t.due < TODAY() ? 'background:#e5304a' : '' }, dayName(t.due)));
+const quick = (ph, add) => { const i = h('input', { placeholder: ph, 'aria-label': ph, onkeydown: (e) => { if (e.key === 'Enter') { e.stopPropagation(); go_(); } } }); const go_ = () => { const v = i.value.trim(); if (v) { add(v); } }; return h('div.quick', {}, i, h('button.pill.w', { onclick: go_ }, 'Toevoegen')); };
+function taken() {
+  const col = (area, name, d) => { const l = S.tasks.filter((t) => t.area === area), re = () => refresh('taken'); return h('div.card.pop', { style: `--d:${d}` }, h('div.row', { style: 'margin-bottom:.8rem' }, h('h3.grow', { style: 'font-size:1rem' }, name), h('span.dim.num', {}, `${l.filter((t) => t.done).length} van ${l.length} klaar`)), quick('Nieuwe taak', (v) => { S.tasks.unshift({ id: uid(), title: v, area, done: false }); save('tasks'); re(); setTimeout(() => document.querySelectorAll('.quick input')[d]?.focus(), 30); }), [...l.filter((t) => !t.done), ...l.filter((t) => t.done)].map((t, i) => taskRow(t, i, re)), !l.length && empty('check-square', 'Niets te doen')); };
+  return { tools: [h('button.pill', { onclick: () => { const old = S.tasks; const n = old.filter((t) => t.done).length; if (!n) return toast('Er is nog niets afgevinkt'); S.tasks = old.filter((t) => !t.done); save('tasks'); refresh('taken'); toast(`${n} afgeronde taken opgeruimd`, { label: 'Ongedaan maken', run: () => { S.tasks = old; save('tasks'); refresh('taken'); } }); } }, 'Afgerond opruimen')], body: h('div.grid.g2', { style: 'align-items:start' }, col('content', 'Content', 0), set.streamMode ? locked('Nexkern-taken') : col('nexkern', 'Nexkern', 1)) };
+}
+const locked = (what) => h('div.card', { style: 'min-height:16rem' }, h('div.lock', {}, icon('shield-check'), h('b', { style: 'font-size:1.05rem' }, `${what} verborgen`), h('div.dim', {}, 'Streammodus staat aan, zodat kijkers dit niet zien.'), h('button.pill.w', { onclick: () => { muteUntilOff = true; streamMode(false); } }, 'Toch tonen')));
+
+/* ---------- streams ---------- */
+let stTab = 'cijfers', stSel = null, stK = null, stMin = null, stAll = false;
+function linkTwitch() {
+  if (PHONE) return toast('Koppel Twitch één keer in de hub op je pc');
+  const go_ = async (id) => {
+    let r; try { r = await hub.link(id); } catch (e) { return toast(e.message.replace(/^.*Error: /, '')); }
+    set.twitchClientId = id; save('settings');
+    layer(h('div.pal', { role: 'dialog', 'aria-label': 'Twitch koppelen', style: 'padding:2rem;text-align:center' }, h('div', { style: 'font-size:1.2rem;font-weight:620' }, 'Bevestig in je browser'), h('div.dim', { style: 'margin:.5rem 0 1.2rem' }, 'Twitch vraagt om deze code. Klik daarna op Activeren en Autoriseren.'), h('div.sel', { style: 'font-size:2.6rem;font-weight:700;letter-spacing:.14em' }, r.code), h('div.row', { style: 'justify-content:center;margin-top:1.4rem' }, h('button.pill.w', { onclick: () => web(r.url) }, 'Twitch openen', icon('arrow-up-right')), h('button.pill', { onclick: closeLayer }, 'Sluiten'))));
+  };
+  const step = (n, ...k) => h('div', { style: 'display:flex;gap:.8rem' }, h('span.ic.c-purple', { style: 'width:1.7rem;height:1.7rem;font-size:.8rem;font-weight:700' }, n), h('div.grow', { style: 'line-height:1.5' }, ...k));
+  sheet({ title: 'Twitch koppelen', value: { id: set.twitchClientId || '' }, fields: [{ key: 'id', label: 'Client ID', ph: 'Plak hier de Client ID' }],
+    extra: h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.dim', {}, 'Eénmalig, een paar minuten. De hub kan daarna alleen meelezen: clips, volgers, subs en je uitzendingen.'),
+      step(1, h('button.pill.sm', { onclick: () => web('https://dev.twitch.tv/console/apps/create') }, 'Open Twitch Developers', icon('arrow-up-right'))), step(2, 'Naam: ', h('b', {}, 'Fabiannn Hub'), ' met iets eigens erachter, want de naam moet uniek zijn. OAuth Redirect URL: ', h('b.sel', {}, 'http://localhost')), step(3, 'Categorie: ', h('b', {}, 'Analytics Tool'), '. Clienttype: ', h('b', {}, 'Openbaar (Public)'), '. Klik op Maken.'), step(4, 'Klik op Beheren, kopieer de Client ID en plak die hierboven. Een geheim heb je niet nodig.')),
+    save: (v) => go_(v.id.trim()) });
+}
+const clipRow = (c, s) => h('button.vid', { onclick: () => /^https:\/\/([\w-]+\.)?twitch\.tv\//.test(c.url) && web(c.url) }, h('img', { src: c.thumb, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(h("i.noimg", {}, icon("video-camera"))) }), h('div.grow', {}, h('div', { style: 'font-weight:600' }, c.title), h('div.dim', { style: 'font-size:.77rem' }, `Door ${c.by}, ${s ? `om ${clock(s, c.min)}, ${span(c.min)} in de stream` : `${dateNL(c.at, { weekday: 'short', day: 'numeric', month: 'short' })} om ${new Date(c.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}${c.offset != null ? `, ${span(c.offset / 60)} in de uitzending` : ''}`}`)), h('div', { style: 'text-align:right;padding-right:.6rem' }, h('div.num', { style: 'font-weight:650;font-size:1.05rem' }, nf(c.views)), h('div.dim', { style: 'font-size:.74rem' }, 'weergaven')));
+const linkCard = (why) => h('div.card.pop', { style: 'display:flex;align-items:center;gap:1.2rem;padding:1.4rem' }, h('span.ic.c-purple', { style: 'width:3.2rem;height:3.2rem;font-size:1.6rem' }, icon('twitch-logo')), h('div.grow', {}, h('div', { style: 'font-weight:620;font-size:1rem' }, 'Koppel je Twitch-kanaal'), h('div.dim', {}, why)), h('button.pill.w', { onclick: linkTwitch }, 'Koppelen'));
+const st = (l, n, s, f) => h('div', {}, h('div.dim', { style: 'font-size:.76rem;font-weight:560' }, l), typeof n === 'number' ? big(n, f) : h('div.big', {}, n), h('div.dim.cut', { style: 'font-size:.74rem', title: s }, s));
+function streams(arg) {
+  if (arg?.tab) stTab = arg.tab; if (arg?.id) { stSel = arg.id; stMin = null; }
+  const t = tw();
+  const tools = [segment([['cijfers', 'Streams'], ['clips', 'Clips'], ['nu', 'Voorbereiden']], stTab, (x) => { stTab = x; render(undefined, false); }), h('button.pill.w', { onclick: () => editEvent() }, icon('plus'), 'Stream plannen')];
+  return { tools, body: stTab === 'cijfers' ? streamNumbers(t) : stTab === 'clips' ? streamClips() : streamNow(t) };
+}
+const SRC = { gemeten: 'Elke minuut gemeten door de hub', twitch: 'Uit je uitzending op Twitch', clips: 'Teruggevonden via je clips', export: 'Uit je export van Twitch' };
+function streamNumbers(t) {
+  const all = allStreams(S), keys = metricsOf(all), out = [], s = all.find((x) => x.id === stSel) || all[0]; if (!keys.includes(stK)) stK = keys[0];
+  const choose = (id) => { stSel = id; stMin = null; render(undefined, false); };
+  if (!linked && !PHONE) out.push(linkCard('Dan zie je ook clips, subs, je groei per dag en je eerdere uitzendingen.'));
+  if (t.live) out.push(h('div.card.row.pop', {}, h('span.dot.live', { style: '--c:#ff3b5c' }), h('div.grow', {}, 'Je bent live. De cijfers van deze stream staan hier een paar minuten nadat je stopt.')));
+  if (stK) out.push(h('div.card.mag.pop', { style: 'height:19rem;display:flex;flex-direction:column' }, h('div.row', { style: 'flex-wrap:wrap' }, h('h3.grow', {}, 'Je streams naast elkaar'), segment(keys.map((k) => [k, METRICS[k][0]]), stK, (k) => { stK = k; render(undefined, false); })), h('div', { style: 'height:.5rem' }), metricChart(all, stK, 20, (d) => choose(d.id), s?.id)));
+  if (!s) out.push(h('div.card.pop', { style: 'min-height:13rem' }, empty('broadcast', 'Nog geen streams', 'Laat de hub aanstaan als je live gaat, dan staan de cijfers hier na afloop.')));
+  else out.push(...(s.points ? measuredStream(s) : pastStream(s)));
+  if (all.length) { const show = stAll ? all : all.slice(0, 8);
+    out.push(h('div.card.pop', { style: '--d:5' }, h('div.row', { style: 'margin-bottom:.6rem' }, h('h3.grow', {}, 'Alle streams'), h('span.faint', {}, all.length)), show.map((x) => h('button.task', { style: x === s ? 'background:var(--hover)' : '', onclick: () => { choose(x.id); $('#view').scrollTo({ top: 0, behavior: 'smooth' }); } }, h('span.ic.c-purple', {}, icon(x.src === 'clips' ? 'video-camera' : 'broadcast')), h('div.grow', {}, h('div.cut', { style: 'font-weight:600' }, x.title), h('div.dim', { style: 'font-size:.76rem' }, dateNL(x.start, { weekday: 'long', day: 'numeric', month: 'long' }), x.mins ? `, ${span(x.mins)} uur` : '')), x.avg != null && h('span.tag', {}, `${nf(x.avg)} gemiddeld`), x.gained > 0 && h('span.tag.wide', {}, `+${nf(x.gained)} volgers`), x.clips.length > 0 && h('span.tag.wide', {}, x.clips.length === 1 ? '1 clip' : `${x.clips.length} clips`))), all.length > 8 && h('button.add', { style: 'width:100%;margin-top:.5rem', onclick: () => { stAll = !stAll; render(undefined, false); } }, stAll ? 'Minder tonen' : `Alle ${all.length} streams tonen`))); }
+  if (!PHONE) out.push(h('div.card.pop', { style: '--d:6;display:flex;align-items:center;gap:1rem;flex-wrap:wrap' }, h('div.grow', { style: 'min-width:16rem' }, h('div', { style: 'font-weight:620' }, 'Kijkers van oudere streams toevoegen'), h('div.dim', { style: 'font-size:.8rem' }, 'Twitch geeft die alleen via een bestand. Open Kanaalanalyse, kies je periode, klik op Exporteren en laad het bestand hier in.')), h('button.pill', { onclick: () => web(`https://dashboard.twitch.tv/u/${set.twitch}/analytics`) }, 'Kanaalanalyse', icon('arrow-up-right')), h('button.pill.w', { onclick: loadExport }, 'Bestand inladen')));
+  return h('div.grid', {}, out);
+}
+async function loadExport() {
+  try { const text = await hub.pickCsv(); if (!text) return; const days = readExport(text); keepVideos(S); Object.assign(S.history.days, days); save('history'); stK = 'avg'; render(undefined, false); toast(`Cijfers van ${Object.keys(days).length} dagen toegevoegd`); } catch (e) { toast(e.message.replace(/^.*Error: /, '')); }
+}
+/** Een zelf gemeten stream: klik in de grafiek om één moment te bekijken. */
+function measuredStream(s) {
+  const m = summary(s), cl = clipsOf(S, s), c = series(s, cl), an = S.analyses[s.id], side = h('div.card.pop', { style: '--d:2' });
+  const show = (min) => {
+    stMin = min; const x = moment(S, s, min), r = (ic, a, b) => h('div.row', { style: 'padding:.32rem 0' }, icon(ic), h('span.dim.grow', {}, a), h('b.num', {}, b)), sign = (n) => (n > 0 ? '+' : '') + nf(n);
+    side.replaceChildren(h('div.row', { style: 'margin-bottom:.5rem' }, h('h3.grow', {}, `Moment ${clock(s, x.min)}`), h('span.tag', {}, `${span(x.min)} in de stream`)), r('users', 'Kijkers', nf(x.viewers)), x.diff != null && r('caret-right', 'Verschil met 10 minuten eerder', sign(x.diff)), x.after != null && r('caret-right', 'De 5 minuten erna', sign(x.after)), r('chat-circle-dots', 'Chat rond dit moment', `${nf(x.msgs)}${x.busy >= 1.5 ? ', druk' : ''}`), x.game && r('rocket-launch', 'Spel', x.game), x.clips.map((q) => clipRow(q, s)), x.events.map((e) => h('div.dim', { style: 'padding:.25rem 0' }, e.text)));
+  };
+  const top = m.peakMin; show(stMin ?? top);
+  return [h('div.card.strip.pop', {}, st('Gemiddeld', m.avg, 'kijkers'), st('Piek', m.peak, `om ${clock(s, m.peakMin)}`), st('Chat', m.msgs, `${nf(m.chatters)} verschillende mensen`), st('Nieuwe volgers', m.gained ?? '?', 'tijdens de stream'), st('Duur', span(m.mins), `vanaf ${clock(s, 0)}`)),
+    h('div.grid', { style: 'grid-template-columns:1.9fr 1fr' }, h('div.card.mag.pop', { style: '--d:1;height:21rem;display:flex;flex-direction:column' }, h('div.row', {}, h('h3.grow.cut', {}, s.title || 'Stream'), h('span.dim', { style: 'font-size:.74rem' }, PHONE ? 'Tik op een moment' : 'Klik op een moment voor de cijfers')), h('div', { style: 'height:.5rem' }), c.items.length > 1 ? lineChart(c.items, { marks: c.marks, onpick: (d) => show(d.min) }) : empty('clock', 'Te kort gemeten')), side),
+    h('div.grid.g2', { style: 'align-items:start' }, h('div.card.pop', { style: '--d:3' }, h('h3', { style: 'margin-bottom:.5rem' }, 'Wat opvalt'), facts(S, s).map(([ic, x]) => h('div.line', { style: 'align-items:flex-start' }, h('span.ic.c-black', { style: 'width:1.9rem;height:1.9rem;font-size:.9rem' }, icon(ic)), h('div.grow.sel', { style: 'padding-top:.25rem' }, x))), an?.text && h('div.sel', { style: 'margin-top:.8rem;padding-top:.8rem;border-top:1px solid var(--line);white-space:pre-wrap' }, h('div.row', { style: 'font-weight:620;margin-bottom:.35rem' }, icon('sparkle'), 'Analyse van Claude'), an.text)),
+      h('div.card.pop', { style: '--d:4' }, h('h3', { style: 'margin-bottom:.5rem' }, 'Momenten'), cl.map((x) => clipRow(x, s)), s.events.slice(-12).map((e) => h('button.row', { style: 'padding:.35rem 0;font-size:.82rem;width:100%;text-align:left', onclick: () => show((e.at - s.start) / 6e4) }, h('span.tag.num', {}, new Date(e.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })), h('span.grow', {}, e.text))), !cl.length && !s.events.length && h('div.dim', {}, 'Geen clips, subs, raids of bits gemeten.')))];
+}
+/** Een stream van vóór de hub: alleen wat Twitch er nog over weet. */
+function pastStream(s) {
+  const hm = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }), box = [], fol = s.known && S.twitch?.followAt?.filter((t) => t >= s.start && t <= s.end + 6e5);
+  if (s.avg != null) box.push(st('Gemiddeld', s.avg, 'kijkers')); if (s.peak != null) box.push(st('Piek', s.peak, 'kijkers tegelijk')); if (s.mins) box.push(st('Duur', span(s.mins), s.known ? `${hm(s.start)} tot ${hm(s.end)}` : 'die dag')); if (s.gained != null) box.push(st('Nieuwe volgers', s.gained, s.known ? 'tijdens de stream' : 'die dag')); if (s.src !== 'export') box.push(st('Clips', s.clips.length, s.clips.length ? `eerste om ${hm(s.clips[0].at)}` : 'niet geclipt')); if (s.msgs != null) box.push(st('Chat', s.msgs, s.chatters != null ? `${nf(s.chatters)} mensen` : 'berichten')); if (s.views != null) box.push(st('Teruggekeken', s.views, 'weergaven'));
+  // Per kwartier: wanneer werd er geclipt en gevolgd.
+  const q = s.known ? Math.max(2, Math.ceil(s.mins / 15)) : 0, bars = [...Array(q)].map((_, i) => { const a = s.start + i * 9e5, inQ = (t) => +new Date(t) >= a && +new Date(t) < a + 9e5; return { t: a, c: s.clips.filter((x) => inQ(x.at)).length, f: (fol || []).filter(inQ).length }; }), mx = Math.max(1, ...bars.map((b) => b.c + b.f));
+  return [h('div.card.pop', {}, h('div.row', { style: 'flex-wrap:wrap' }, h('div.grow', { style: 'min-width:12rem' }, h('div', { style: 'font-weight:620;font-size:1.05rem' }, s.title), h('div.dim', {}, `${dateNL(s.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. ${SRC[s.src]}${s.csv && s.src !== 'export' ? ', kijkers uit je export' : ''}.`)), (s.videos || []).filter((v) => S.twitch?.videos?.some((x) => x.id === v.id)).map((v, i, l) => h('button.pill', { onclick: () => web('https://www.twitch.tv/videos/' + v.id) }, l.length > 1 ? `Deel ${i + 1}` : 'Terugkijken', icon('arrow-up-right'))))),
+    h('div.card.strip.pop', { style: `--d:1;grid-template-columns:repeat(${box.length},1fr)` }, box),
+    q > 0 && s.clips.length + (fol?.length || 0) > 0 && h('div.card.grn.pop', { style: '--d:2;height:15rem;display:flex;flex-direction:column' }, h('div.row', {}, h('h3.grow', {}, 'Wanneer gebeurde er iets'), h('span.dim.row', { style: 'font-size:.74rem' }, h('span.dot', { style: '--c:#ffb340' }), 'clips', h('span.dot', { style: '--c:#fff' }), 'nieuwe volgers')), h('div.cols', { style: 'gap:.3rem;margin-top:.8rem' }, bars.map((b, i) => h('div', { title: `${hm(b.t)}: ${b.c} clips, ${b.f} volgers` }, h('div.st', { style: `--d:${i / 4};height:${b.c + b.f ? ((b.c + b.f) / mx) * 82 : 1.5}%;background:rgba(255,255,255,.2)` }, b.c > 0 && h('div', { style: `flex:${b.c};background:#ffb340` }), b.f > 0 && h('div', { style: `flex:${b.f};background:#fff` })), h('span.dim', { style: 'height:1rem;white-space:nowrap' }, i % Math.ceil(q / (PHONE ? 4 : 10)) ? '' : hm(b.t)))))),
+    s.clips.length > 0 && h('div.card.pop', { style: '--d:3' }, h('h3', { style: 'margin-bottom:.5rem' }, 'Clips'), s.clips.map((c) => clipRow(c))),
+    s.avg == null && h('div.dim', { style: 'padding:0 .4rem' }, s.known ? 'Hoeveel mensen er toen keken geeft Twitch niet door aan apps.' : 'Van deze stream kent Twitch alleen de clips nog. De precieze duur en de kijkers zijn niet bekend.')];
+}
+function streamClips() {
+  if (!linked && !S.twitch) return h('div.grid', {}, linkCard('Clips zijn alleen op te halen met een koppeling. Je ziet dan wie wanneer clipte en hoe vaak die clip is bekeken.'));
+  const c = (S.twitch?.clips || []).slice().sort((a, b) => b.at.localeCompare(a.at)); if (!c.length) return empty('video-camera', 'Nog geen clips gevonden', 'Zodra iemand je stream clipt, staat het hier.');
+  const hours = Array(24).fill(0); c.forEach((x) => hours[new Date(x.at).getHours()]++); const mx = Math.max(...hours), by = {}; c.forEach((x) => (by[x.by] = (by[x.by] || 0) + 1)); const top = Object.entries(by).sort((a, b) => b[1] - a[1]), best = c.slice().sort((a, b) => b.views - a.views)[0];
+  const days = {}; c.forEach((x) => (days[iso(new Date(x.at))] ??= []).push(x));
+  return h('div.grid', {}, h('div.grid', { style: 'grid-template-columns:1.6fr 1fr 1fr' }, h('div.card.mag.pop', { style: 'min-height:13rem;display:flex;flex-direction:column' }, h('h3', {}, 'Hoe laat er geclipt wordt'), h('div.cols', { style: 'gap:.2rem;margin-top:.8rem' }, hours.map((n, i) => h('div', { title: `${pad(i)}:00, ${n} clips` }, h('div.st', { style: `--d:${i / 4};border-radius:.3rem;height:${n ? (n / mx) * 82 : 1.5}%;background:rgba(255,255,255,${n ? 0.92 : 0.25})` }), h('span.dim', { style: 'height:1rem' }, i % 3 ? '' : pad(i)))))),
+    h('div.card.grn.pop', { style: '--d:1' }, h('h3', {}, 'Clips'), big(c.length), h('div.dim', { style: 'margin-bottom:.8rem' }, `${nf(c.reduce((a, x) => a + x.views, 0))} weergaven samen`), top.slice(0, 4).map(([n, k]) => h('div.row', { style: 'padding:.2rem 0' }, h('span.grow.cut', {}, n), h('b.num', {}, k)))), h('div.card.ora.pop', { style: '--d:2' }, h('h3', {}, 'Meest bekeken clip'), big(best.views), h('div', { style: 'font-weight:600;margin:.3rem 0' }, best.title), h('div.dim', {}, `Door ${best.by}, ${ago(best.at)}`))),
+    Object.entries(days).map(([d, l], i) => h('div.card.pop', { style: `--d:${Math.min(3 + i, 8)}` }, h('div.row', { style: 'margin-bottom:.4rem' }, h('h3.grow', {}, dateNL(d + 'T00:00', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })), h('span.faint', {}, l.length)), l.sort((a, b) => a.at.localeCompare(b.at)).map((x) => clipRow(x)))));
+}
+function streamNow(t) {
+  const nx = nextEvent('stream'), cl = set.checklist || [], re = () => refresh('streams'), g = goalOf(t.followers || 0);
+  const row = (e) => h('button.task', { onclick: () => editEvent(e) }, h('span.ic.c-purple', {}, icon('broadcast')), h('div.grow', {}, h('div', { style: 'font-weight:600' }, e.title), h('div.dim', { style: 'font-size:.76rem' }, e.note || '')), h('span.tag', {}, e.date ? dayName(e.date) : 'Elke ' + ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'][e.weekday], ' ', e.time || ''));
+  return [h('div.grid', { style: 'grid-template-columns:1.6fr 1fr 1fr;margin-bottom:.75rem' },
+    h('div.card.mag.pop', { style: 'min-height:12rem;display:flex;flex-direction:column' }, h('span.tag', { style: 'align-self:flex-start' }, h('span.dot', { class: t.live ? 'live' : '', style: `--c:${t.live ? '#ff3b5c' : 'rgba(255,255,255,.5)'}` }), t.live ? `Live, ${span(upMs(t) / 6e4)} uur` : 'Offline'), h('div', { style: 'font-size:1.2rem;font-weight:620;margin:.8rem 0 .2rem;letter-spacing:-.01em' }, t.title || 'Geen titel'), h('div.dim', {}, t.game || ''), h('div.row', { style: 'margin-top:auto;flex-wrap:wrap' }, h('button.pill.w', { onclick: () => web(`https://dashboard.twitch.tv/u/${set.twitch}/stream-manager`) }, 'Streambeheer', icon('arrow-up-right')), h('button.pill', { onclick: () => web('https://streamelements.com/dashboard') }, 'StreamElements'), h('button.pill', { onclick: () => go('documenten', { rel: 'Twitch Alerts' }) }, 'Alerts en schermen'))),
+    h('div.card.grn.pop', { style: '--d:1' }, h('h3', {}, 'Volgers'), t.followers != null ? big(t.followers) : h('div.big', {}, '?'), h('div.dim', {}, t.followers != null ? `Nog ${nf(g - t.followers)} tot ${nf(g)}` : ''), h('div.faint', { style: 'font-size:.72rem;margin-top:.8rem' }, t.at ? 'Bijgewerkt ' + ago(t.at) : '')),
+    h('div.card.blu.pop', { style: '--d:2' }, h('h3', {}, 'Volgende stream'), h('div.big', { style: 'font-size:1.45rem;margin:.2rem 0' }, nx ? `${dayName(nx.date)[0].toUpperCase() + dayName(nx.date).slice(1)} ${nx.time || ''}` : 'Niet gepland'), h('div.dim', {}, nx ? nx.title : 'Zet je volgende stream in de planning.'))),
+    h('div.grid.g2', { style: 'align-items:start' }, h('div.card.pop', { style: '--d:3' }, h('h3', { style: 'margin-bottom:.8rem' }, 'Planning'), S.events.filter((e) => e.type === 'stream' && (!e.date || e.date >= TODAY())).sort((a, b) => (a.date || '').localeCompare(b.date || '')).map(row), h('button.add', { style: 'width:100%;margin-top:.5rem', onclick: () => editEvent() }, icon('plus'), 'Stream')),
+      h('div.card.pop', { style: '--d:4' }, h('div.row', { style: 'margin-bottom:.8rem' }, h('h3.grow', {}, 'Voordat je live gaat'), h('button.pill.sm', { onclick: () => { cl.forEach((c) => (c.done = false)); save('settings'); re(); } }, 'Opnieuw')), cl.map((c) => h('div.task', { class: c.done ? 'done' : '' }, tick(c, 'settings', re), h('span.t.grow', { style: 'font-weight:570' }, c.title), h('button.faint', { 'aria-label': 'Verwijderen', onclick: () => { set.checklist = cl.filter((x) => x !== c); save('settings'); re(); } }, icon('x')))), h('div', { style: 'height:.6rem' }), quick('Punt toevoegen', (v) => { cl.push({ id: uid(), title: v, done: false }); set.checklist = cl; save('settings'); re(); })))];
+}
+
+/* ---------- YouTube ---------- */
+let ytSort = 'nieuw';
+function youtubePage() {
+  const Y = yt(), v = Y.videos, tot = v.reduce((a, x) => a + x.views, 0), best = v.slice().sort((a, b) => b.views - a.views)[0], likes = v.reduce((a, x) => a + x.likes, 0);
+  const st = (l, n, s, f) => h('div', {}, h('div.dim', { style: 'font-size:.76rem;font-weight:560' }, l), big(n, f), h('div.dim.cut', { style: 'font-size:.74rem', title: s }, s));
+  const list = ytSort === 'nieuw' ? v : v.slice().sort((a, b) => b.views - a.views);
+  if (!v.length) return { body: empty('youtube-logo', 'Nog geen gegevens', 'Controleer je internetverbinding of het kanaal in Instellingen.') };
+  return { tools: [h('button.pill', { onclick: () => web('https://studio.youtube.com') }, 'YouTube Studio', icon('arrow-up-right')), h('button.rb', { 'aria-label': 'Vernieuwen', title: 'Vernieuwen', onclick: async () => { await pull(true); toast('Bijgewerkt'); } }, icon('arrow-clockwise'))], body: [
+    h('div.card.strip.pop', {}, st('Abonnees', Y.subs || 0, set.youtubeName), st('Weergaven', tot, `laatste ${v.length} video's`), st('Gemiddeld', tot / v.length, 'per video'), st('Beste video', best.views, best.title), st('Likes', likes, `${((likes / tot) * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 })}% van de weergaven`)),
+    h('div.card.pop', { style: '--d:1;margin-top:.75rem;height:21rem;display:flex;flex-direction:column' }, h('div.row', {}, h('h3.grow', {}, 'Weergaven per video'), h('span.faint', { style: 'font-size:.74rem' }, `Totaal per video, bijgewerkt ${ago(Y.at)}`)), h('div', { style: 'height:.6rem' }), lineChart(v.slice().reverse().map((x) => ({ label: dateNL(x.published), value: x.views, title: x.title, sub: `${nf(x.views)} weergaven, ${nf(x.likes)} likes`, id: x.id })), { color: '#ff5f9e', onpick: (x) => web('https://www.youtube.com/watch?v=' + x.id) })),
+    h('div.card.pop', { style: '--d:2;margin-top:.75rem' }, h('div.row', { style: 'margin-bottom:.6rem' }, h('h3.grow', {}, "Video's"), segment([['nieuw', 'Nieuwste'], ['best', 'Meest bekeken']], ytSort, (s) => { ytSort = s; render(undefined, false); })), list.map((x) => h('button.vid', { onclick: () => web('https://www.youtube.com/watch?v=' + x.id) }, h('img', { src: `https://i.ytimg.com/vi/${x.id}/mqdefault.jpg`, alt: '', loading: 'lazy', onerror: (e) => (e.target.style.opacity = 0) }), h('div.grow', {}, h('div', { style: 'font-weight:600' }, x.title), h('div.dim', { style: 'font-size:.77rem' }, ago(x.published))), h('div', { style: 'text-align:right;padding-right:.6rem' }, h('div.num', { style: 'font-weight:650;font-size:1.05rem' }, nf(x.views)), h('div.dim', { style: 'font-size:.74rem' }, `${nf(x.likes)} likes`)))))] };
+}
+
+/* ---------- agenda ---------- */
+let month = null;
+function dayCell(d, off) {
+  const evs = eventsOn(d);
+  return h('div.day', { class: (off ? 'off ' : '') + (iso(d) === TODAY() ? 'now' : ''), role: 'button', tabindex: 0, 'aria-label': 'Inplannen op ' + dateNL(d), onclick: () => editEvent(null, iso(d)), onkeydown: (e) => e.key === 'Enter' && e.target === e.currentTarget && editEvent(null, iso(d)) }, h('div.row', { style: 'gap:.3rem' }, h('span.d', {}, d.getDate()), off === undefined && h('span.faint', { style: 'font-size:.7rem' }, d.toLocaleDateString('nl-NL', { weekday: 'short' }))),
+    evs.map((e) => h('button.ev', { style: `background:${EVT[e.type]?.[1] || EVT.anders[1]};text-align:left`, title: [e.time, e.title, e.note].filter(Boolean).join('\n'), onclick: (x) => { x.stopPropagation(); if (e.video) web('https://www.youtube.com/watch?v=' + e.video); else if (e.lead) editLead(S.nexkern.leads.find((l) => l.id === e.lead)); else editEvent(S.events.find((q) => q.id === e.id), iso(d)); } }, set.streamMode && e.type === 'nexkern' ? 'Afspraak' : `${e.time ? e.time + ' ' : ''}${e.title}`)));
+}
+function comingUp() {
+  const now = new Date(), days = [...Array(45)].map((_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)).map((d) => [d, eventsOn(d)]).filter((x) => x[1].length).slice(0, 8);
+  return h('div.card.pop', { style: '--d:1;margin-top:.75rem' }, h('h3', { style: 'margin-bottom:.4rem' }, 'Komende afspraken'), days.length ? days.map(([d]) => { const c = dayCell(d); return h('div.soon', {}, h('div.dim', { style: 'font-weight:600' }, d - now < 6 * 864e5 ? `${dayName(iso(d))}, ${dateNL(d)}` : dateNL(d, { weekday: 'long', day: 'numeric', month: 'short' })), ...[...c.querySelectorAll('.ev')]); }) : h('div.dim', {}, 'Nog niets gepland. Tik op een dag om iets in te plannen.'));
+}
+function agenda() {
+  const now = new Date(); month ??= new Date(now.getFullYear(), now.getMonth(), 1);
+  const s = new Date(month); s.setDate(1 - ((month.getDay() + 6) % 7)); const last = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate(), n = Math.ceil((last + ((month.getDay() + 6) % 7)) / 7) * 7;
+  const step = (k) => { month = k ? new Date(month.getFullYear(), month.getMonth() + k, 1) : null; render(undefined, false); const g = $('.cal'); if (!reduced.matches) g.animate([{ opacity: 0, transform: `translateX(${k * 28}px)` }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
+  const m = month.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
+  return { title: m[0].toUpperCase() + m.slice(1), tools: [h('button.rb', { 'aria-label': 'Vorige maand', onclick: () => step(-1) }, icon('caret-left')), h('button.pill', { onclick: () => step(0) }, 'Vandaag'), h('button.rb', { 'aria-label': 'Volgende maand', onclick: () => step(1) }, icon('caret-right')), h('button.pill.w', { onclick: () => editEvent() }, icon('plus'), 'Inplannen')],
+    body: [h('div.calh', {}, ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map((x) => h('span', {}, x))), h('div.cal.pop', {}, [...Array(n)].map((_, i) => { const d = new Date(s.getFullYear(), s.getMonth(), s.getDate() + i); return dayCell(d, d.getMonth() !== month.getMonth()); })), PHONE && comingUp()] };
+}
+
+/* ---------- documenten ---------- */
+const KIND = [[/\.(png|jpe?g|webp|gif|psd)$/i, 'file-image', 'purple'], [/\.(mp4|mov|webm|mkv|prproj)$/i, 'file-video', 'pink'], [/\.(mp3|wav|m4a|ogg)$/i, 'file-audio', 'orange'], [/\.pdf$/i, 'file-pdf', 'red'], [/\.(xlsx?|csv)$/i, 'file-xls', 'green'], [/\.docx?$/i, 'file-doc', 'blue'], [/\.pptx?$/i, 'file-ppt', 'kern'], [/\.(md|txt)$/i, 'file-text', 'teal'], [/\.(html|js|java|json|yml|yaml|css|py|bat|xml)$/i, 'file-code', 'black']];
+const kind = (n) => (KIND.find((k) => k[0].test(n)) || [0, 'file', 'black']).slice(1);
+const docUrl = (rel) => 'hub://doc/' + encodeURIComponent(rel);
+const size = (b) => (b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' kB').replace('.', ',');
+const fail = (e) => toast(/streammodus/.test(e.message) ? 'Verborgen in streammodus' : /ENOENT|Buiten/.test(e.message) ? 'Deze map of dit bestand is er niet meer' : 'Openen lukte niet');
+let docRel = '';
+function documenten(arg) {
+  if (arg) docRel = arg.rel || '';
+  const crumbs = h('div.crumbs'), out = h('div'), box = h('input', { placeholder: 'Zoek in al je bestanden', 'aria-label': 'Zoeken in bestanden' }); let t, seq = 0;
+  const tile = (f, i) => { const [ic, c] = f.dir ? ['folder', 'blue'] : kind(f.name), img = !PHONE && !f.dir && /\.(png|jpe?g|webp|gif)$/i.test(f.name) && f.size < 12e6;
+    return h('button.doc.rise', { style: `--d:${Math.min(i, 18)}`, title: f.rel, onclick: () => (f.dir ? show(f.rel) : preview(f)) }, h('div.pv', {}, img ? h('img', { src: docUrl(f.rel), alt: '', loading: 'lazy' }) : f.dir ? h('span', { style: 'color:#8fbcff;font-size:3.1rem' }, icon('folder')) : h('span.ic', { class: 'c-' + c, style: 'width:2.9rem;height:2.9rem;font-size:1.4rem' }, icon(ic))), h('div', { style: 'min-width:0' }, h('div.t.cut', {}, f.name), h('div.faint', { style: 'font-size:.71rem' }, f.dir ? 'Map' : `${size(f.size)}, ${ago(f.time)}`))); };
+  const show = async (rel) => {
+    const my = ++seq; try {
+      const { items, root } = await hub.list(rel); if (my !== seq) return; docRel = rel; const parts = rel.split(/[\\/]/).filter(Boolean);
+      crumbs.replaceChildren(h('button', { onclick: () => show('') }, icon('hard-drives')), h('button', { onclick: () => show('') }, root.split(/[\\/]/).pop()), ...parts.flatMap((p, i) => [h('span.faint', {}, '/'), h('button', { onclick: () => show(parts.slice(0, i + 1).join('/')) }, p)]));
+      out.replaceChildren(items.length ? h('div.docs', {}, items.map(tile)) : empty('folder-open', 'Deze map is leeg')); $('#view').scrollTop = 0;
+      if (!rel) { const recent = h('div'); out.prepend(recent); hub.recent(6).then((l) => { if (my === seq && l.length) recent.replaceChildren(h('div.sec', {}, 'Laatst gewijzigd'), h('div.docs', {}, l.map(tile)), h('div.sec', {}, 'Mappen en bestanden')); }).catch(() => {}); }
+    } catch (e) { fail(e); if (rel) show(''); }
+  };
+  box.oninput = () => { clearTimeout(t); t = setTimeout(async () => { const q = box.value.trim(), my = ++seq; if (!q) return show(docRel); const l = await hub.search(q); if (my === seq) out.replaceChildren(l.length ? h('div.docs', {}, l.map(tile)) : empty('magnifying-glass', 'Niets gevonden', `Geen bestand met "${q}" in de naam of map.`)); }, 180); };
+  show(docRel);
+  return { tools: [!PHONE && h('button.pill', { onclick: () => hub.open(docRel).catch(fail) }, icon('folder-open'), 'Open in Verkenner')], body: [h('div.quick', {}, icon('magnifying-glass'), box), crumbs, h('div', { style: 'height:.6rem' }), out] };
+}
+/** iPhone: het bestand komt op verzoek van je pc. Tot die tijd zie je dat hij bezig is. */
+function previewPhone(f) {
+  const n = f.name, [ic, c] = kind(n), what = h('div', {}, 'Je pc zet het klaar'), foot = h('footer');
+  const b = h('div.body', {}, h('div.empty', { style: 'height:14rem' }, h('span.ic', { class: 'c-' + c, style: 'width:4.5rem;height:4.5rem;font-size:2.2rem' }, icon(ic)), what));
+  layer(h('div.sheet', { role: 'dialog', 'aria-label': n }, h('header', {}, h('span.cut', {}, n), h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), b, foot));
+  hub.fetchDoc(f.rel).then(async (blob) => {
+    if (!b.isConnected) return; const src = URL.createObjectURL(blob), t = blob.type, file = new File([blob], n, { type: t });
+    const view = /^image\//.test(t) ? h('img', { src, alt: n, style: 'width:100%;border-radius:1rem' }) : /^video\//.test(t) ? h('video', { src, controls: true, playsInline: true, style: 'width:100%;border-radius:1rem' }) : /^audio\//.test(t) ? h('audio', { src, controls: true, style: 'width:100%' }) : /^text\//.test(t) ? h('pre.sel', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;font:400 .9rem/1.6 Inter;background:rgba(0,0,0,.18);border-radius:1rem;padding:1rem' }, await blob.text()) : null;
+    if (view) b.replaceChildren(view); else what.textContent = 'Klaar. Tik op Openen of bewaren.';
+    if (navigator.canShare?.({ files: [file] })) foot.append(h('button.pill.w', { onclick: () => navigator.share({ files: [file] }).catch(() => {}) }, 'Openen of bewaren')); else foot.append(h('a.pill.w', { href: src, download: n }, 'Bewaren'));
+  }).catch((e) => (what.textContent = e.message));
+}
+function preview(f) {
+  if (PHONE) return previewPhone(f);
+  const n = f.name, b = h('div.body'), [ic, c] = kind(n);
+  if (/\.(png|jpe?g|webp|gif)$/i.test(n)) b.append(h('img', { src: docUrl(f.rel), alt: n, style: 'width:100%;border-radius:1rem' }));
+  else if (/\.(mp4|webm|mov)$/i.test(n)) b.append(h('video', { src: docUrl(f.rel), controls: true, style: 'width:100%;border-radius:1rem' }));
+  else if (/\.(mp3|wav|m4a|ogg)$/i.test(n)) b.append(h('audio', { src: docUrl(f.rel), controls: true, style: 'width:100%' }));
+  else if (/\.(md|txt|csv|yml|yaml|json|html|css|js|java|py|bat|xml)$/i.test(n)) { const p = h('pre.sel', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;font:400 .8rem/1.6 Inter;background:rgba(0,0,0,.18);border-radius:1rem;padding:1rem' }, 'Laden'); b.append(p); hub.text(f.rel).then((t) => (p.textContent = t)).catch(fail); }
+  else b.append(h('div.empty', { style: 'height:12rem' }, h('span.ic', { class: 'c-' + c, style: 'width:4.5rem;height:4.5rem;font-size:2.2rem' }, icon(ic))));
+  b.append(h('div.dim.sel', { style: 'font-size:.78rem' }, `${f.rel} (${size(f.size)}, ${ago(f.time)})`));
+  layer(h('div.sheet', { role: 'dialog', 'aria-label': n, style: 'width:min(38rem,92vw)' }, h('header', {}, h('span.cut', {}, n), h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), b, h('footer', {}, h('button.pill.w', { onclick: () => hub.open(f.rel).then((r) => r === 'shown' && toast('Programma gevonden in Verkenner')).catch(fail) }, 'Openen'), h('button.pill', { onclick: () => hub.reveal(f.rel).catch(fail) }, 'Toon in map'))));
+}
+
+/* ---------- Nexkern ---------- */
+const LEADS = [['nieuw', 'Nieuw', '#8fbcff'], ['contact', 'Contact gehad', '#5aa7ff'], ['gesprek', 'In gesprek', '#a97bff'], ['offerte', 'Offerte', '#ffb340'], ['klant', 'Klant', '#4fd08a'], ['verloren', 'Afgevallen', '#a7a1a8']];
+const isOpen = (l) => l.stage !== 'klant' && l.stage !== 'verloren';
+const num = (v) => { const n = parseFloat(String(v ?? '').replace(/[^\d.,]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+const euro = (n) => '€\u00a0' + Math.round(n).toLocaleString('nl-NL');
+const followUps = () => (set.streamMode ? [] : S.nexkern.leads.filter((l) => isOpen(l) && l.nextDate && l.nextDate <= TODAY()).sort((a, b) => a.nextDate.localeCompare(b.nextDate)));
+const LOG = { gebeld: ['Gebeld', 'phone'], mail: ['Gemaild', 'envelope'], gesprek: ['Gesprek', 'users'], notitie: ['Notitie', 'pencil-simple'] };
+let nxTab = 'bedrijf', crmView = 'bord', crmQ = '';
+function editLead(lead) {
+  const isNew = !lead, log = structuredClone(lead?.log || []); let kindOf = 'gebeld';
+  const list = h('div', { style: 'display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem' }), text = h('input.in', { placeholder: 'Wat is er besproken?', 'aria-label': 'Contactmoment' });
+  const paint = () => list.replaceChildren(...log.map((x) => h('div.row', { style: 'align-items:flex-start;font-size:.82rem' }, h('span.ic.c-black', { style: 'width:1.8rem;height:1.8rem;font-size:.85rem' }, icon(LOG[x.kind]?.[1] || 'pencil-simple')), h('div.grow.sel', {}, h('div', {}, h('b', {}, LOG[x.kind]?.[0] || 'Notitie'), h('span.faint', {}, `, ${dateNL(x.at, { day: 'numeric', month: 'short', year: 'numeric' })}`)), x.text), h('button.faint', { 'aria-label': 'Weghalen', onclick: () => { log.splice(log.indexOf(x), 1); paint(); } }, icon('x')))));
+  const kinds = h('div.opts'), pk = () => kinds.replaceChildren(...Object.entries(LOG).map(([k, v]) => h('button', { class: k === kindOf ? 'on' : '', onclick: () => { kindOf = k; pk(); text.focus(); } }, v[0])));
+  const add = () => { log.unshift({ id: uid(), kind: kindOf, text: text.value.trim(), at: Date.now() }); text.value = ''; paint(); };
+  text.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } }; paint(); pk();
+  const site = lead?.site && (/^https?:/i.test(lead.site) ? lead.site.replace(/^http:/i, 'https:') : 'https://' + lead.site);
+  const extra = h('div', {}, !isNew && (lead.phone || lead.email || site) && h('div.row', { style: 'margin-bottom:1rem;flex-wrap:wrap' }, lead.phone && h('button.pill.sm', { onclick: () => web('tel:' + lead.phone.replace(/[^\d+]/g, '')) }, icon('phone'), 'Bellen'), lead.email && h('button.pill.sm', { onclick: () => web('mailto:' + encodeURIComponent(lead.email).replace('%40', '@')) }, icon('envelope'), 'Mailen'), site && h('button.pill.sm', { onclick: () => web(site) }, icon('globe'), 'Website')),
+    h('div.f', {}, h('label', {}, 'Contactmomenten'), kinds, h('div.row', { style: 'margin-top:.5rem' }, text, h('button.pill', { onclick: add }, 'Zet erbij')), list));
+  const packs = S.nexkern.packages || [];
+  sheet({ title: isNew ? 'Nieuwe lead' : lead.name, value: { name: '', stage: 'nieuw', person: '', phone: '', email: '', site: '', source: '', pack: '', monthly: '', once: '', next: '', nextDate: '', note: '', ...(lead ? { ...lead, person: lead.person || lead.contact || '' } : {}) },
+    fields: [{ key: 'name', label: 'Bedrijf' }, { key: 'stage', label: 'Fase', kind: 'opts', options: LEADS.map((l) => [l[0], l[1]]) }, { key: 'next', label: 'Volgende actie', ph: 'Bijvoorbeeld: bellen over de offerte' }, { key: 'nextDate', label: 'Wanneer', kind: 'date' }, { key: 'person', label: 'Contactpersoon' }, { key: 'phone', label: 'Telefoon', kind: 'tel' }, { key: 'email', label: 'E-mail', kind: 'email' }, { key: 'site', label: 'Website' }, { key: 'pack', label: 'Pakket', kind: 'opts', options: [...packs.map((p) => [p.name, p.name]), ['maatwerk', 'Maatwerk']] }, { key: 'monthly', label: 'Per maand in euro', ph: 'Leeg laten: prijs van het pakket' }, { key: 'once', label: 'Eenmalig in euro' }, { key: 'source', label: 'Hoe binnengekomen', ph: 'Bijvoorbeeld: via via, LinkedIn, website' }, { key: 'note', label: 'Notities', kind: 'area', ph: DICT }], extra,
+    save: (v) => {
+      if (text.value.trim()) add(); delete v.contact; const p = packs.find((x) => x.name === v.pack); if (!String(v.monthly).trim() && p) v.monthly = String(num(p.price));
+      v.log = log; if (!lead || lead.stage !== v.stage) v.moved = TODAY(); const at = S.nexkern.leads.find((l) => l.id === lead?.id); if (at) { delete at.contact; Object.assign(at, v); } else S.nexkern.leads.unshift({ ...v, id: lead?.id || uid(), created: TODAY() });
+      save('nexkern'); toast(isNew ? 'Lead toegevoegd' : 'Opgeslagen'); refresh('nexkern', 'overzicht', 'agenda');
+    },
+    remove: isNew ? null : () => { const L = S.nexkern.leads, at = L.findIndex((l) => l.id === lead.id); if (at < 0) return; const [old] = L.splice(at, 1); save('nexkern'); refresh('nexkern', 'overzicht', 'agenda'); toast('Lead verwijderd', { label: 'Ongedaan maken', run: () => { S.nexkern.leads.splice(at, 0, old); save('nexkern'); refresh('nexkern', 'overzicht', 'agenda'); } }); } });
+}
+function nexkern(arg) {
+  if (set.streamMode) return { body: h('div', { style: 'height:100%;display:grid;place-items:center' }, h('div', { style: 'width:26rem' }, locked('Nexkern'))) };
+  if (arg?.tab) nxTab = arg.tab;
+  return { tools: [segment([['bedrijf', 'Bedrijf'], ['crm', 'CRM']], nxTab, (x) => { nxTab = x; render(undefined, false); }), h('button.pill.w', { onclick: () => editLead() }, icon('plus'), 'Nieuwe lead')], body: nxTab === 'crm' ? crm() : company() };
+}
+function crm() {
+  const L = S.nexkern.leads, open = L.filter(isOpen), won = L.filter((l) => l.stage === 'klant'), lost = L.filter((l) => l.stage === 'verloren'), sum = (l, k) => l.reduce((a, x) => a + num(x[k]), 0), due = followUps(), closed = won.length + lost.length;
+  const match = (l) => !crmQ || [l.name, l.person, l.contact, l.email, l.phone, l.note, l.source].some((x) => String(x || '').toLowerCase().includes(crmQ.toLowerCase()));
+  const when = (l) => l.nextDate && isOpen(l) && h('span.tag', { style: l.nextDate < TODAY() ? 'background:#e5304a' : l.nextDate === TODAY() ? 'background:#f08c22;color:#2a1400' : '' }, icon('calendar-blank'), dayName(l.nextDate));
+  const box = h('input', { placeholder: 'Zoek op bedrijf, naam of notitie', 'aria-label': 'Zoek in leads', value: crmQ }), out = h('div', { style: 'flex:1;min-height:0' });
+  const fill = () => {
+    if (!L.length) return out.replaceChildren(h('div.card', { style: 'height:100%;min-height:16rem' }, h('div.empty', {}, icon('handshake'), h('b', {}, 'Je CRM is klaar voor de eerste lead'), h('div', {}, 'Sleep bedrijven van Nieuw naar Klant en zet er een volgende actie bij. De hub herinnert je op de dag zelf.'), h('button.pill.w', { style: 'margin-top:.6rem', onclick: () => editLead() }, icon('plus'), 'Eerste lead'))));
+    if (crmView === 'lijst') return out.replaceChildren(h('div.card', {}, L.filter(match).sort((a, b) => (isOpen(b) - isOpen(a)) || (a.nextDate || '9').localeCompare(b.nextDate || '9')).map((l) => h('button.task', { onclick: () => editLead(l) }, h('span.dot', { style: `--c:${LEADS.find((s) => s[0] === l.stage)?.[2]}` }), h('div.grow', {}, h('div.cut', { style: 'font-weight:600' }, l.name), h('div.dim.cut', { style: 'font-size:.76rem' }, [LEADS.find((s) => s[0] === l.stage)?.[1], l.person || l.contact, l.next].filter(Boolean).join(', '))), when(l), h('b.num', { style: 'width:6rem;text-align:right' }, num(l.monthly) ? euro(num(l.monthly)) + ' p/m' : '')))));
+    const board = h('div.board', { style: 'grid-template-columns:repeat(6,minmax(9.5rem,1fr));overflow-x:auto' }, LEADS.map(([id, n, c], i) => { const l = L.filter((x) => x.stage === id && match(x)), v = sum(l, 'monthly'); return h('div.col.pop', { style: `--d:${i + 1}`, 'data-stage': id }, h('header', {}, h('span.dot', { style: `--c:${c}` }), h('span.cut', {}, n), h('span.n.num', {}, l.length), h('span.grow'), v > 0 && h('span.num', { style: 'font-size:.76rem' }, euro(v))), h('div.list', {}, l.map((x) => h('button.idea', { 'data-id': x.id, onclick: () => { if (!dragged) editLead(x); } }, h('div.t', {}, x.name), h('div.nt', {}, [x.person || x.contact, x.next].filter(Boolean).join(', ') || x.pack || 'Nog geen actie'), h('div.row', { style: 'gap:.35rem;flex-wrap:wrap' }, num(x.monthly) > 0 && h('b.num', { style: 'font-size:.82rem' }, euro(num(x.monthly))), when(x)))))); }));
+    board.addEventListener('pointerdown', drag(() => S.nexkern.leads, (l) => { S.nexkern.leads = l; save('nexkern'); })); out.replaceChildren(board);
+  };
+  box.oninput = () => { crmQ = box.value.trim(); fill(); }; fill();
+  return h('div', { style: 'display:flex;flex-direction:column;gap:.75rem;height:100%;min-height:33rem' }, h('div.card.strip.pop', { style: 'flex:none' }, st('Open leads', open.length, 'nog in gesprek'), st('In de pijplijn', sum(open, 'monthly'), `per maand, plus ${euro(sum(open, 'once'))} eenmalig`, euro), st('Klanten', sum(won, 'monthly'), `per maand, van ${won.length} ${won.length === 1 ? 'klant' : 'klanten'}`, euro), st('Opvolgen', due.length, due[0] ? `eerst ${due[0].name}` : 'niets voor vandaag'), st('Gewonnen', closed ? `${Math.round((won.length / closed) * 100)}%` : '-', closed ? `van ${closed} afgerond` : 'nog niets afgerond')),
+    L.length > 0 && h('div.row', { style: 'flex:none' }, h('div.quick.grow', { style: 'margin:0' }, icon('magnifying-glass'), box), segment([['bord', 'Bord'], ['lijst', 'Lijst']], crmView, (v) => { crmView = v; fill(); })), out);
+}
+function company() {
+  const N = S.nexkern, re = () => refresh('nexkern'), done = N.steps.filter((s) => s.done).length;
+  const copy = (t) => navigator.clipboard.writeText(t).then(() => toast('Gekopieerd: ' + t));
+  const editContact = () => sheet({ title: 'Bedrijfsgegevens', value: Object.fromEntries(N.contact.map((c, i) => ['c' + i, c.value])), fields: N.contact.map((c, i) => ({ key: 'c' + i, label: c.label })), save: (v) => { N.contact.forEach((c, i) => (c.value = v['c' + i].trim())); save('nexkern'); re(); } });
+  return [
+    h('div.grid', { style: 'grid-template-columns:1.25fr 1fr 1fr' },
+      h('div.card.pop', { style: 'background:linear-gradient(160deg,#14282c,#0f1b1e)' }, h('div.row', { style: 'margin-bottom:.7rem' }, h('span', { style: 'width:.8rem;height:.8rem;border-radius:50%;background:#ff5a1f' }), h('b.grow', { style: 'font-size:1.25rem;letter-spacing:-.03em' }, 'nexkern'), h('button.pill.sm', { onclick: editContact }, 'Bewerken')), h('div.dim', { style: 'margin-bottom:.6rem' }, N.tagline), (N.contact || []).map((c) => h('button.row', { style: 'width:100%;text-align:left;padding:.3rem 0', title: c.value ? 'Klik om te kopiëren' : 'Invullen', onclick: () => (c.value ? copy(c.value) : editContact()) }, h('span.faint', { style: 'width:6.4rem;font-size:.77rem' }, c.label), h('span.grow.cut', { class: c.value ? '' : 'faint', style: 'font-weight:570' }, c.value || 'Nog invullen'), c.value && h('span.faint', {}, icon('copy'))))),
+      h('div.card.ora.pop', { style: '--d:1' }, h('h3', {}, 'Startvolgorde'), h('div.row', {}, h('div.big', {}, `${done} van ${N.steps.length}`), h('span.dim', {}, 'klaar')), h('div.bar', { style: 'margin:.5rem 0 .6rem;background:rgba(58,28,2,.17)' }, h('i', { style: `width:${(done / (N.steps.length || 1)) * 100}%;background:#3a1c02` })), N.steps.map((s) => h('div.line', { style: 'padding:.3rem 0', class: s.done ? 'done' : '' }, tick(s, 'nexkern', re), h('span', { style: `font-size:.8rem;font-weight:580;${s.done ? 'text-decoration:line-through;opacity:.6' : ''}` }, s.title)))),
+      h('div.card.pop', { style: '--d:2' }, h('h3', { style: 'margin-bottom:.4rem' }, 'Pakketten'), (N.packages || []).map((p) => h('div', { style: 'padding:.5rem 0' }, h('div.row', {}, h('b.grow', {}, p.name), h('span.num', { style: 'font-weight:620' }, p.price)), h('div.dim', { style: 'font-size:.77rem' }, p.text))), h('div.faint', { style: 'font-size:.71rem;margin-top:.2rem' }, 'Startidee uit je plan, nog niet definitief'))),
+    h('div.sec', {}, 'Taken'), openTasks().filter((t) => t.area === 'nexkern').map((t, i) => taskRow(t, i, re)),
+    h('div.sec', {}, 'Huisstijl'), h('div', { style: 'display:grid;grid-template-columns:repeat(5,1fr);gap:.6rem' }, (N.colors || []).map(([n, c]) => h('button.swatch', { style: `background:${c};color:${/F4F1|D4E7|5A1F/i.test(c) ? '#0F1B1E' : '#F4F1EA'}`, title: 'Klik om te kopiëren', onclick: () => copy(c) }, n, h('span', { style: 'opacity:.75;font-weight:500' }, c)))),
+    h('div.row', { style: 'margin-top:.8rem;flex-wrap:wrap' }, (N.links || []).map((l) => h('button.pill', { onclick: () => web(l.url) }, l.label, icon('arrow-up-right'))))];
+}
+
+/* ---------- instellingen ---------- */
+function instellingen() {
+  const sw = (on, fn, label) => h('button.sw', { class: on ? 'on' : '', role: 'switch', 'aria-checked': String(!!on), 'aria-label': label, onclick: (e) => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', v); fn(v); } });
+  const row = (t, s, ctl) => h('div.set', {}, h('div.grow', {}, h('div', { style: 'font-weight:600' }, t), s && h('div.dim', { style: 'font-size:.77rem' }, s)), ctl);
+  const text = (key, w = '13rem', after) => h('input.in', { style: `width:${w}`, value: set[key] || '', 'aria-label': key, onchange: (e) => { set[key] = e.target.value.trim(); save('settings'); after?.(); } });
+  const auto = sw(false, (v) => hub.autostart(v), 'Starten met Windows'); hub.autostart().then((v) => { auto.classList.toggle('on', v); auto.setAttribute('aria-checked', v); });
+  if (PHONE) return { body: h('div.grid', {}, h('div.card.pop', {}, h('h3', {}, 'App'), row('Naam', 'Voor de begroeting op je overzicht', text('name', '9rem')), row('Donker', null, sw(set.theme === 'dark', () => theme(), 'Donker')), row('Streammodus', 'Verbergt Nexkern op deze telefoon', sw(set.streamMode, (v) => streamMode(v), 'Streammodus'))),
+    h('div.card.pop', { style: '--d:1' }, h('h3', {}, 'Account'), row(cloud.email, SYNC[cloud.status]), h('button.pill', { onclick: () => hub.cloud.stop() }, 'Uitloggen')),
+    h('div.card.pop', { style: '--d:2' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'margin-top:.6rem' }, 'Je pc meet je streams en haalt de cijfers op. Documenten openen werkt als je pc aanstaat met de hub open. Twitch koppelen en kanalen kiezen doe je op je pc.'))) };
+  return { body: h('div.grid.g2', { style: 'align-items:start' },
+    h('div.card.pop', {}, h('h3', {}, 'App'), row('iPhone', cloud.on ? `${cloud.email}. ${SYNC[cloud.status]}` : 'Open je hub ook op je telefoon', cloud.on ? h('button.pill', { onclick: phoneSheet }, 'Beheren') : h('button.pill.w', { onclick: phoneSheet }, 'Koppelen')), row('Naam', 'Voor de begroeting op je overzicht', text('name')), row('Snelkoppeling', 'Op je bureaublad en in het startmenu', h('button.pill', { onclick: makeShortcut }, 'Maken')), row('Starten met Windows', 'De hub opent vanzelf als je pc aangaat', auto),
+      row('Door blijven meten', 'Bij sluiten blijft de hub bij de klok staan, zodat je streamcijfers compleet zijn', sw(set.background !== false, (v) => { set.background = v; save('settings'); }, 'Door blijven meten')), row('Achtergrond', 'Kies je eigen foto', h('div.row', {}, set.backdrop && h('button.pill', { onclick: () => { delete set.backdrop; save('settings'); applyBackdrop(); render(undefined, false); } }, 'Standaard'), h('button.pill', { onclick: async () => { const n = await hub.pickBackdrop(); if (n) { set.backdrop = n; await hub.set('settings', set); applyBackdrop(); render(undefined, false); } } }, 'Kiezen'))),
+      row('Documentenmap', set.root || 'Claude Docs', h('button.pill', { onclick: async () => { const r = await hub.pickRoot(); if (r) { set.root = r; docRel = ''; save('settings'); render(undefined, false); } } }, 'Wijzigen'))),
+    h('div.card.pop', { style: '--d:1' }, h('h3', {}, 'Streamen'), row('Streammodus', 'Verbergt Nexkern en je privémappen', sw(set.streamMode, (v) => streamMode(v), 'Streammodus')), row('Automatisch als je live gaat', 'De hub kijkt elke minuut of je live bent', sw(set.autoStreamMode, (v) => { set.autoStreamMode = v; save('settings'); }, 'Automatisch')), row('Onzichtbaar voor OBS', 'De hele hub valt weg uit opnames en streams', sw(set.hideFromCapture, (v) => { set.hideFromCapture = v; hub.capture(v); save('settings'); }, 'Onzichtbaar voor OBS')),
+      h('div.set', { style: 'display:block' }, h('div', { style: 'font-weight:600;margin-bottom:.4rem' }, 'Privémappen'), h('input.in', { 'aria-label': 'Privémappen', value: (set.privateFolders || []).join(', '), onchange: (e) => { set.privateFolders = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); save('settings'); } }))),
+    h('div.card.pop', { style: '--d:2' }, h('h3', {}, 'Kanalen'), row('Twitch', 'Voor je status, volgers en streamcijfers', text('twitch', '13rem', () => { set.twitch = set.twitch.toLowerCase(); chat.set(set.twitch); pull(true); })), row('Twitch-koppeling', linked ? 'Gekoppeld, alleen lezen' : 'Nodig voor clips, subs en nieuwe volgers', linked ? h('button.pill', { onclick: async () => { await hub.unlink(); linked = false; toast('Twitch is ontkoppeld'); render(undefined, false); } }, 'Ontkoppelen') : h('button.pill.w', { onclick: linkTwitch }, 'Koppelen')), row('YouTube-kanaal', 'Het kanaal-id, begint met UC', text('youtube', '17rem', () => pull(true))), row('Naam van dat kanaal', null, text('youtubeName')),
+      null),
+    h('div.card.pop', { style: '--d:3' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'display:flex;flex-direction:column;gap:.7rem;margin-top:.7rem' }, h('div', {}, 'Je gegevens staan op je eigen pc, in Claude Docs, map Fabiannn Hub, data. Koppel je je iPhone, dan staan ze ook online achter je eigen login. Claude kan daar ook ideeën en statussen voor je bijwerken, en dat zie je meteen in de hub.'), h('div', {}, 'YouTube- en Twitch-cijfers zijn openbaar en verversen vanzelf. Zonder Twitch-koppeling komen volgers en livestatus via decapi.me.'), h('div', {}, 'Sneltoetsen: Ctrl K om te zoeken, Ctrl 1 tot 9 om te wisselen, F11 voor volledig scherm.')))) };
+}
+const SYNC = { uit: 'Niet gekoppeld', start: 'Bezig met verbinden', gelijk: 'Alles is gelijk', offline: 'Geen verbinding, wijzigingen gaan later mee', verlopen: 'Log opnieuw in' };
+function phoneSheet() {
+  const mail = h('input.in', { type: 'email', value: cloud.email, 'aria-label': 'E-mailadres', autocomplete: 'off' }), pw = h('input.in', { type: 'password', 'aria-label': 'Wachtwoord', autocomplete: 'off' }), say = h('div', { role: 'alert', style: 'color:#ff9aa9;min-height:1.3rem' }), f = (l, x) => h('div.f', {}, h('label', {}, l), x);
+  const run = async (b, fn) => { b.disabled = true; say.textContent = ''; try { await fn(); } catch (e) { const m = e.message.replace(/^.*Error: /, ''); say.textContent = /invalid login/i.test(m) ? 'E-mailadres of wachtwoord klopt niet' : /fetch|ERR_/.test(m) ? 'Geen verbinding' : m; } b.disabled = false; };
+  const good = () => { if (pw.value.length < 10) throw new Error('Kies een wachtwoord van minstens 10 tekens'); };
+  const body = cloud.on ? [h('div', {}, SYNC[cloud.status]), h('div.dim', {}, `Ingelogd als ${cloud.email}`), f('Nieuw wachtwoord', pw), say] : [h('div.dim', {}, cloud.fresh ? 'Kies hier een e-mailadres en een nieuw wachtwoord. Daarmee log je straks in op je iPhone. Je ideeën, taken, agenda, projecten, Nexkern met leads, streamcijfers en de namen van je bestanden komen dan online achter deze login. Privémappen blijven op je pc.' : 'Log in met het account van je hub.'), f('E-mailadres', mail), f(cloud.fresh ? 'Nieuw wachtwoord, minstens 10 tekens' : 'Wachtwoord', pw), say];
+  const foot = cloud.on ? [h('button.pill.w', { onclick: (e) => run(e.currentTarget, async () => { good(); await hub.cloud.password(pw.value); closeLayer(); toast('Je wachtwoord is gewijzigd'); }) }, 'Wachtwoord wijzigen'), h('button.pill', { onclick: async () => { cloud = await hub.cloud.stop(); closeLayer(); refresh('instellingen'); toast('Je pc deelt nu niets meer met je iPhone'); } }, 'Loskoppelen')]
+    : [h('button.pill.w', { onclick: (e) => run(e.currentTarget, async () => { good(); if (!/^\S+@\S+\.\S+$/.test(mail.value.trim())) throw new Error('Vul een geldig e-mailadres in'); cloud = await hub.cloud.start(mail.value.trim(), pw.value); closeLayer(); refresh('instellingen'); toast('Gekoppeld. Log nu in op je iPhone.'); }) }, 'Koppelen'), h('button.pill', { onclick: closeLayer }, 'Annuleren')];
+  layer(h('div.sheet', { role: 'dialog', 'aria-label': 'iPhone koppelen' }, h('header', {}, 'iPhone', h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), h('div.body', {}, body), h('footer', {}, foot))); (cloud.on ? pw : mail).focus();
+}
+async function makeShortcut() { const ok = await hub.shortcut().catch(() => false); if (ok) { set.shortcut = true; save('settings'); } toast(ok ? 'De hub staat op je bureaublad' : 'De snelkoppeling maken lukte niet'); }
+function applyBackdrop() { const i = $('#backdrop .img'); i.style.cssText = set.backdrop ? `background-image:url("hub://backdrop/${Date.now()}");filter:blur(26px) saturate(1.1) brightness(.85);inset:-5%` : ''; }
+
+/* ---------- zoeken ---------- */
+function palette() {
+  const input = h('input', { placeholder: 'Zoek of maak iets', 'aria-label': 'Zoeken' }), res = h('div.res'); let items = [], at = 0, seq = 0;
+  const base = () => [...Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => ({ t: p[0], s: 'Pagina', ic: p[1], c: 'black', run: () => go(id) })),
+    ...S.projects.filter((p) => !(set.streamMode && p.group === 'bedrijf')).map((p) => ({ t: p.name, s: 'Project', ic: p.icon, c: p.color, run: () => editProject(p) })), ...(set.streamMode ? [] : S.nexkern.leads.map((l) => ({ t: l.name, s: 'Lead', ic: 'briefcase', c: 'kern', run: () => editLead(l) }))), ...S.ideas.map((i) => ({ t: i.title, s: 'Idee', ic: 'lightbulb', c: 'green', run: () => editIdea(i) })),
+    ...openTasks().map((t) => ({ t: t.title, s: 'Taak', ic: 'check-square', c: 'orange', run: () => editTask(t) })), ...yt().videos.map((v) => ({ t: v.title, s: `Video, ${nf(v.views)} weergaven`, ic: 'youtube-logo', c: 'pink', run: () => web('https://www.youtube.com/watch?v=' + v.id) }))];
+  const run = (i) => { closeLayer(); i.run(); };
+  const paint = () => res.replaceChildren(...items.map((i, n) => h('button', { class: n === at ? 'on' : '', onmousemove: () => { if (at !== n) { at = n; [...res.children].forEach((b, k) => b.classList.toggle('on', k === n)); } }, onclick: () => run(i) }, h('span.ic', { class: 'c-' + i.c }, icon(i.ic)), h('span.grow.cut', { style: 'font-weight:570' }, i.t), h('span.faint', { style: 'font-size:.76rem' }, i.s))));
+  const upd = async () => {
+    const q = input.value.trim(), my = ++seq, w = q.toLowerCase().split(/\s+/); at = 0; items = base().filter((i) => w.every((x) => i.t.toLowerCase().includes(x))).slice(0, 9);
+    const mk = q ? [{ t: `Nieuw idee: ${q}`, s: 'Toevoegen', ic: 'plus', c: 'green', run: () => { S.ideas.unshift({ id: uid(), title: q, type: 'youtube', stage: 'idee', note: '' }); save('ideas'); refresh('ideeen', 'overzicht'); toast('Idee toegevoegd'); } }, { t: `Nieuwe taak: ${q}`, s: 'Toevoegen', ic: 'plus', c: 'orange', run: () => { S.tasks.unshift({ id: uid(), title: q, area: 'content', done: false }); save('tasks'); refresh('taken', 'overzicht'); toast('Taak toegevoegd'); } }] : [];
+    items.push(...mk); paint(); if (q.length < 2) return; const f = await hub.search(q).catch(() => []); if (my !== seq) return; items.splice(items.length - mk.length, 0, ...f.slice(0, 8).map((x) => ({ t: x.name, s: x.rel.split(/[\\/]/).slice(0, -1).pop() || 'Claude Docs', ic: kind(x.name)[0], c: kind(x.name)[1], run: () => preview(x) }))); paint();
+  };
+  input.oninput = upd; input.onkeydown = (e) => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d && items.length) { e.preventDefault(); at = (at + d + items.length) % items.length; paint(); res.children[at].scrollIntoView({ block: 'nearest' }); } if (e.key === 'Enter' && items[at]) { e.preventDefault(); run(items[at]); } };
+  layer(h('div.pal', { role: 'dialog', 'aria-label': 'Zoeken' }, h('div.q', {}, icon('magnifying-glass'), input), res)); input.focus(); upd();
+}
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeLayer();
+  if (e.key === 'F11') { e.preventDefault(); hub.win('full'); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }
+  if (e.ctrlKey && /^[1-9]$/.test(e.key)) { const ids = Object.keys(PAGES).filter((k) => Array.isArray(PAGES[k])); go(ids[e.key - 1]); }
+});
+
+/* ---------- verversen ---------- */
+async function pull(force) {
+  const old = JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]);
+  const jobs = [hub.twitch(set.twitch).then((t) => { t.followers ??= S.cache.twitch?.followers ?? null; S.cache.twitch = t; if (!t.live && S.cache.twitch) S.cache.twitch.viewers = 0; }).catch(() => {})];
+  if (force || Date.now() - (S.cache.youtube?.at || 0) > 10 * 6e4) jobs.push(hub.youtube(set.youtube).then((y) => { y.subs ??= S.cache.youtube?.subs ?? null; S.cache.youtube = y; }).catch(() => {}));
+  await Promise.all(jobs); hub.set('cache', S.cache);
+  if (linked && (force || !S.twitch?.followAt || Date.now() - (S.twitch?.at || 0) > 15 * 6e4)) await hub.details(set.twitch).then((d) => { S.twitch = d; hub.set('twitch', d); if (keepVideos(S)) hub.set('history', S.history); }).catch(async () => { linked = await hub.linked(); });
+  if (Date.now() - tw().at < 9e4) { const done = record(S, tw()); if (done) { hub.notify('Je stream is verwerkt', `Gemiddeld ${nf(done.avg)} kijkers, piek ${nf(done.peak)}`); setTimeout(() => pull(true), 6 * 6e4); } }
+  const live = !!tw().live; if (!live) muteUntilOff = false;
+  if (live && !wasLive) hub.notify('Je bent live', tw().title || '');
+  if (set.autoStreamMode && live && !set.streamMode && !muteUntilOff) { set.autoOn = true; streamMode(true, true); toast('Je bent live, dus streammodus staat aan'); }
+  if (!live && wasLive && set.autoOn) { set.autoOn = false; streamMode(false, true); }
+  wasLive = live;
+  if (JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]) !== old && !$('#layer').children.length) refresh('overzicht', 'youtube', 'streams', 'ideeen'); else if (live && !$('#layer').children.length) refresh('overzicht', 'streams'); else chrome();
+}
+hub.onData((name, value) => { if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length) render(undefined, false); });
+hub.cloud.onChange((s) => { cloud = s; if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); });
+hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok ? 'Twitch is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (r.ok) { await pull(true); render(undefined, false); } });
+hub.onTray(() => { set.trayTold = true; save('settings'); });
+
+document.documentElement.classList.toggle('dark', set.theme === 'dark');
+applyBackdrop(); buildChrome(); $('#dock').style.setProperty('--base', '650ms'); $('#dock').classList.add('on');
+go('overzicht'); setTimeout(() => { document.body.classList.remove('booting'); $('#dock').classList.remove('on'); chrome(); }, 2300);
+addEventListener('resize', chrome); document.fonts.ready.then(chrome);
+// De pc meet en haalt cijfers op. De iPhone krijgt ze via de synchronisatie.
+if (!PHONE) { chat.set(set.twitch); pull(); setInterval(pull, 60000); }
+if (!PHONE && !set.shortcut && !set.asked) setTimeout(() => { set.asked = true; save('settings'); toast('Wil je de hub op je bureaublad?', { label: 'Ja, graag', run: makeShortcut }); }, 4500);
+export { chat };
