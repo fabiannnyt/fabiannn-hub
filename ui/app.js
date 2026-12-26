@@ -876,13 +876,14 @@ function voorbeelden() {
   const card = (p) => { const v = last(p), t = taskFor(p); return h('button.card.lift.pop.prev', { style: `--d:${Math.min(d++, 10)}`, onclick: () => openPreview(p.id) }, thumb(v.files[0]), v.files.length > 1 && h('span.tag.many', {}, v.files.length),
     h('div.pin', {}, h('div.row', {}, h('b.grow.cut', {}, p.title), judged(v)), h('div.dim.cut', { style: 'font-size:.78rem' }, [p.versions.length > 1 && `Versie ${v.id.slice(1)}`, t?.title, ago(v.at)].filter(Boolean).join(' · ')), v.state === 'nee' && v.comment && h('div.cut', { style: 'font-size:.8rem;margin-top:.15rem' }, `“${v.comment}”`))); };
   const grid = (x) => h('div.grid.g3', {}, x.map(card));
-  return { body: !l.length ? h('div.card', { style: 'min-height:22rem' }, empty('image', 'Nog geen voorbeelden', 'Vraag Claude om iets te maken. Het resultaat komt hier te staan, zodat je het kunt goedkeuren of afkeuren.'))
-    : [h('div.sec', {}, 'Wacht op jou', h('span.faint', {}, wait.length)), wait.length ? grid(wait) : h('div.dim', { style: 'padding:.4rem 0 1rem' }, 'Je hebt alles beoordeeld.'), rest.length > 0 && h('div.sec', {}, 'Beoordeeld', h('span.faint', {}, rest.length)), rest.length > 0 && grid(rest)] };
+  const bel = PHONE && !hub.push.on() && !hub.push.why() && h('div.card.pop', { style: 'display:flex;align-items:center;gap:.9rem;margin-bottom:.8rem' }, h('span.ic.c-purple', {}, icon('bell')), h('div.grow', {}, h('b', {}, 'Hoor het meteen'), h('div.dim', { style: 'font-size:.78rem' }, 'Een melding zodra er iets klaarstaat')), h('button.pill.w', { onclick: async () => { try { await hub.push.start(); toast('Meldingen staan aan'); render(undefined, false); } catch (e) { toast(e.message); } } }, 'Aanzetten'));
+  return { body: !l.length ? [bel, h('div.card', { style: 'min-height:22rem' }, empty('image', 'Nog geen voorbeelden', 'Vraag Claude om iets te maken. Het resultaat komt hier te staan, zodat je het kunt goedkeuren of afkeuren.'))]
+    : [bel, h('div.sec', {}, 'Wacht op jou', h('span.faint', {}, wait.length)), wait.length ? grid(wait) : h('div.dim', { style: 'padding:.4rem 0 1rem' }, 'Je hebt alles beoordeeld.'), rest.length > 0 && h('div.sec', {}, 'Beoordeeld', h('span.faint', {}, rest.length)), rest.length > 0 && grid(rest)] };
 }
 /** Nieuwe versies melden die binnenkomen terwijl de hub open is. */
 function newPreviews(now) {
   const old = new Set(S.previews.flatMap((p) => p.versions.map((v) => p.id + v.id))), l = now.filter((p) => p.versions?.length && !hidP(p) && last(p).state === 'wacht' && !old.has(p.id + last(p).id)); if (!l.length) return;
-  const t = l.length > 1 ? `${l.length} nieuwe voorbeelden` : `Nieuw voorbeeld: ${l[0].title}`; toast(t, { label: 'Bekijk', run: () => (l.length > 1 ? go('voorbeelden') : openPreview(l[0].id)) }); hub.notify('Claude heeft iets klaarstaan', t);
+  const t = l.length > 1 ? `${l.length} nieuwe voorbeelden` : `${l[0].versions.length > 1 ? 'Nieuwe versie' : 'Nieuw voorbeeld'}: ${l[0].title}`; toast(t, { label: 'Bekijk', run: () => (l.length > 1 ? go('voorbeelden') : openPreview(l[0].id)) }); hub.notify('Claude heeft iets klaarstaan', t, l.length > 1 ? 'voorbeelden' : `voorbeelden/${l[0].id}`);
 }
 function openPreview(id) {
   const get = () => S.previews.find((p) => p.id === id); if (!get()) return toast('Dit voorbeeld is er niet meer');
@@ -1044,7 +1045,7 @@ function pushCard(sw, row, d) {
   const timeOf = (key, label) => h('div.row', {}, P.now()[key] && h('input.in', { type: 'time', step: 300, 'aria-label': label + ', hoe laat', value: P.now()[key], style: 'width:6.6rem', onchange: (e) => e.target.value && P.prefs({ [key]: e.target.value }).catch(() => toast('Opslaan lukte niet. Heb je internet?')) }), sw(!!P.now()[key], (v) => P.prefs({ [key]: v ? '10:00' : '' }).catch(() => toast('Opslaan lukte niet. Heb je internet?')).then(paint), label));
   const paint = () => {
     const on = P.on(), t = sw(on, async (v) => { try { if (v) { await P.start(); toast('Meldingen staan aan'); } else { await P.stop(); toast('Meldingen staan uit'); } } catch (e) { toast(e.message); } paint(); }, 'Meldingen');
-    box.replaceChildren(row('Meldingen', P.why() || 'Ook als de app dicht is of je pc uitstaat', P.why() ? null : t), ...(on ? [row('Voor een stream', null, pickOne('stream', 'Voor een stream', [[120, '2 uur'], [60, '1 uur'], [30, '30 min'], [15, '15 min'], [-1, 'Uit']])), row('Voor andere afspraken', null, pickOne('other', 'Voor andere afspraken', [[60, '1 uur'], [30, '30 min'], [15, '15 min'], [5, '5 min'], [-1, 'Uit']])), row('Leads opvolgen', 'Op de dag zelf', pickOne('leads', 'Leads opvolgen', [['09:00', 'om 9:00'], ['10:00', 'om 10:00'], ['12:00', 'om 12:00'], ['', 'Uit']])), row('Goedemorgen', 'Je agenda, taken en belangrijke mail', timeOf('morning', 'Goedemorgen')), row('Mijlpalen', 'Bij een rond aantal volgers of abonnees', sw(P.now().miles !== false, (v) => P.prefs({ miles: v }).catch(() => toast('Opslaan lukte niet. Heb je internet?')), 'Mijlpalen')), h('button.pill', { style: 'margin-top:.7rem', onclick: () => P.test().then(() => toast('Testmelding verstuurd'), (e) => toast(e.message)) }, 'Stuur een testmelding')] : []));
+    box.replaceChildren(row('Meldingen', P.why() || 'Ook als de app dicht is of je pc uitstaat', P.why() ? null : t), ...(on ? [row('Voor een stream', null, pickOne('stream', 'Voor een stream', [[120, '2 uur'], [60, '1 uur'], [30, '30 min'], [15, '15 min'], [-1, 'Uit']])), row('Voor andere afspraken', null, pickOne('other', 'Voor andere afspraken', [[60, '1 uur'], [30, '30 min'], [15, '15 min'], [5, '5 min'], [-1, 'Uit']])), row('Leads opvolgen', 'Op de dag zelf', pickOne('leads', 'Leads opvolgen', [['09:00', 'om 9:00'], ['10:00', 'om 10:00'], ['12:00', 'om 12:00'], ['', 'Uit']])), row('Goedemorgen', 'Je agenda, taken en belangrijke mail', timeOf('morning', 'Goedemorgen')), row('Mijlpalen', 'Bij een rond aantal volgers of abonnees', sw(P.now().miles !== false, (v) => P.prefs({ miles: v }).catch(() => toast('Opslaan lukte niet. Heb je internet?')), 'Mijlpalen')), row('Voorbeelden van Claude', 'Zodra er iets klaarstaat om te bekijken', sw(P.now().previews !== false, (v) => P.prefs({ previews: v }).catch(() => toast('Opslaan lukte niet. Heb je internet?')), 'Voorbeelden van Claude')), h('button.pill', { style: 'margin-top:.7rem', onclick: () => P.test().then(() => toast('Testmelding verstuurd'), (e) => toast(e.message)) }, 'Stuur een testmelding')] : []));
   };
   paint(); return h('div.card.pop', { style: `--d:${d}` }, h('h3', {}, 'Meldingen'), box);
 }
@@ -1142,14 +1143,20 @@ hub.onTray(() => { set.trayTold = true; save('settings'); });
 
 document.documentElement.classList.toggle('dark', set.theme === 'dark');
 if (PHONE) $('#head').after(askBar.el); applyBackdrop(); buildChrome(); $('#dock').style.setProperty('--base', '650ms'); $('#dock').classList.add('on');
-const fromHash = () => { const id = location.hash.slice(1); return Array.isArray(PAGES[id]) ? id : null; };
-if (PHONE) addEventListener('hashchange', () => { const id = fromHash(); if (id) { closeLayer(); go(id); history.replaceState(null, '', location.pathname); } });
-go((PHONE && fromHash()) || 'overzicht'); if (PHONE && location.hash) history.replaceState(null, '', location.pathname); setTimeout(() => { document.body.classList.remove('booting'); $('#dock').classList.remove('on'); chrome(); }, 2300);
+const fromHash = () => { const to = location.hash.slice(1); return Array.isArray(PAGES[to.split('/')[0]]) ? to : null; };
+/** Opent een pagina vanuit een melding, bijvoorbeeld agenda of voorbeelden/v12. Een nieuw voorbeeld kan nog onderweg zijn. */
+function openTo(to) {
+  const [id, item] = String(to).split('/'); if (!Array.isArray(PAGES[id])) return; closeLayer(); go(id); if (id !== 'voorbeelden' || !item) return;
+  let n = 0; const look = () => { if (page !== id || $('#layer').children.length) return; if (S.previews.some((p) => p.id === item)) openPreview(item); else if (n++ < 40) setTimeout(look, 500); }; setTimeout(look, 350);
+}
+if (PHONE) addEventListener('hashchange', () => { const to = fromHash(); if (to) { openTo(to); history.replaceState(null, '', location.pathname); } });
+{ const to = PHONE && fromHash(); if (to) openTo(to); else go('overzicht'); } if (PHONE && location.hash) history.replaceState(null, '', location.pathname); setTimeout(() => { document.body.classList.remove('booting'); $('#dock').classList.remove('on'); chrome(); }, 2300);
 addEventListener('resize', chrome); document.fonts.ready.then(chrome);
 // De pc meet en haalt cijfers op. De iPhone krijgt ze via de synchronisatie.
 if (!PHONE) { chat.set(set.twitch); pull(); setInterval(pull, 60000); }
 if (!PHONE && !set.shortcut && !set.asked) setTimeout(() => { set.asked = true; save('settings'); toast('Wil je de hub op je bureaublad?', { label: 'Ja, graag', run: makeShortcut }); }, 4500);
-navigator.serviceWorker?.addEventListener('message', (e) => { const id = e.data?.open; if (PHONE && Array.isArray(PAGES[id])) { closeLayer(); go(id); } });
+navigator.serviceWorker?.addEventListener('message', (e) => { if (PHONE && e.data?.open) openTo(e.data.open); });
+if (!PHONE) hub.onOpen(openTo);
 const prepTurn = () => { if (!cloud.on || cloud.status === 'gelijk') prepare(); };
 setTimeout(checkMiles, 6000); setTimeout(firstShelf, 9000); setInterval(firstShelf, 60000);
 setTimeout(prepTurn, PHONE ? 12000 : 5000); setInterval(prepTurn, 30 * 6e4);

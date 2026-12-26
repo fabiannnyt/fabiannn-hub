@@ -45,7 +45,7 @@ async function fetchDoc(rel) {
 }
 
 /* meldingen: de telefoon meldt zich aan bij de server, die stuurt ze op tijd */
-const PUSH0 = { stream: 60, other: 15, leads: '10:00', morning: '10:00', miles: true }, unkey = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const PUSH0 = { stream: 60, other: 15, leads: '10:00', morning: '10:00', miles: true, previews: true }, unkey = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const meld = async (body) => (await cloud.call('/functions/v1/meld', { method: 'POST', token: await cloud.token(), body })).json();
 const pushNow = () => ({ ...PUSH0, ...get('push')?.prefs }), tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const enroll = async (sub) => { const j = sub.toJSON(); await meld({ op: 'save', endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: tz(), prefs: pushNow() }); put('push', { ...get('push'), endpoint: j.endpoint, tz: tz() }); };
