@@ -27,15 +27,14 @@ const STAGES = [['idee', 'Idee', '#ffb340'], ['uitwerken', 'Uitwerken', '#5aa7ff
 const TYPES = { youtube: ['YouTube', 'youtube-logo', 'pink'], tiktok: ['TikTok', 'tiktok-logo', 'black'], stream: ['Stream', 'broadcast', 'purple'] };
 const EVT = { stream: ['Stream', '#8b5cf6'], video: ['Video', '#e42a6b'], nexkern: ['Nexkern', '#e2551f'], anders: ['Anders', '#2672ee'] };
 const PAGES = {
-  overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], ideeen: ['Ideeën', 'lightbulb', ideeen], projecten: ['Projecten', 'kanban', projecten], taken: ['Taken', 'check-square', taken], voorbeelden: ['Voorbeelden', 'image', voorbeelden],
-  _1: null,
-  live: ['Stream', 'broadcast', stagePage], streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], agenda: ['Agenda', 'calendar-blank', agenda],
-  mail: ['Mail', 'envelope', mailPage],
-  _2: null,
-  documenten: ['Documenten', 'folder', documenten], plank: ['Plank', 'archive', plank], nexkern: ['Nexkern', 'briefcase', nexkern], geld: ['Geld', 'wallet', geld],
-  _3: 'end',
+  overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], agenda: ['Agenda', 'calendar-blank', agenda], taken: ['Taken', 'check-square', taken], mail: ['Mail', 'envelope', mailPage],
+  live: ['Stream', 'broadcast', stagePage], streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], ideeen: ['Ideeën', 'lightbulb', ideeen], voorbeelden: ['Voorbeelden', 'image', voorbeelden],
+  nexkern: ['Nexkern', 'briefcase', nexkern], geld: ['Geld', 'wallet', geld],
+  projecten: ['Projecten', 'kanban', projecten], documenten: ['Documenten', 'folder', documenten], plank: ['Plank', 'archive', plank],
   instellingen: ['Instellingen', 'gear-six', instellingen],
 };
+/** De zijbalk: per dag, content, zakelijk en de rest, met een lijntje ertussen. Instellingen staat altijd onderaan. */
+const SIDE = ['overzicht', 'vandaag', 'agenda', 'taken', 'mail', '|', 'live', 'streams', 'youtube', 'ideeen', 'voorbeelden', '|', 'nexkern', 'geld', '|', 'projecten', 'documenten', 'plank'];
 const DOCK = PHONE ? ['overzicht', 'live', 'agenda', 'taken', 'voorbeelden', 'talk'] : ['overzicht', '|', 'live', 'streams', 'agenda', 'taken', 'voorbeelden', 'youtube', 'ideeen', 'documenten', '|', 'talk', 'now', 'shield'], DOCK_MAX = PHONE ? 6 : 13;
 const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], live: [0, 'c-red'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
 
@@ -49,8 +48,9 @@ const put = (coll, id, v) => { const it = S[coll].find((x) => x.id === id); if (
 const badge = { taken: () => openTasks().length, projecten: () => waiting().length, voorbeelden: () => toJudge().length };
 
 function buildChrome() {
-  let n = 0;
-  $('#rail').append(...Object.entries(PAGES).map(([id, p]) => p === null ? h('div.sep') : p === 'end' ? h('div.end') : h('button', { 'data-p': id, style: `--n:${n++}`, 'aria-label': p[0], onclick: () => go(id) }, icon(p[1]), h('span.lab', {}, p[0]))));
+  const R = $('#rail'); fillRail(); R.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!PHONE) orderSheet(); });
+  R.addEventListener('pointerdown', (e) => { const n = e.target.closest('[data-s]'); if (n && !PHONE) dragRow(e, n, R, (l) => keepSide(tidy(l))); });
+  R.addEventListener('click', (e) => { if (rowHeld) { e.stopPropagation(); e.preventDefault(); } }, true);
   const D = $('#dock'); D.append(h('i', { id: 'ind' })); if (PHONE) D.append(h('button.d.c-black', { id: 'more', 'aria-label': 'Meer', onclick: moreMenu }, icon('dots-three'))); fillDock();
   D.addEventListener('pointerdown', dockPress); D.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!PHONE) editDock(); });
   D.addEventListener('click', (e) => { if (!dockEdit && !dockHeld) return; e.stopPropagation(); e.preventDefault(); const x = e.target.closest?.('.dx'); if (x && dockEdit && !dockHeld) dockTake(x.parentNode); }, true);
@@ -59,11 +59,62 @@ function buildChrome() {
   if (PHONE) return;
   $('#winctl').append(h('button.x', { 'aria-label': 'Sluiten', onclick: () => hub.win('close') }, icon('x')), h('button', { 'aria-label': 'Maximaliseren', onclick: () => hub.win('max') }, icon('corners-out')), h('button', { 'aria-label': 'Minimaliseren', onclick: () => hub.win('min') }, icon('minus')));
 }
-/** Alle pagina's op de iPhone, omdat daar geen zijbalk past. */
+/* ---------- volgorde van de zijbalk ---------- */
+let rowHeld = false, railKey = '';
+/** De volgorde van de pagina's, gelijk op pc en iPhone. Een pagina die nog niet in de eigen volgorde staat, komt achter zijn vaste voorganger. */
+function sideList() {
+  const seen = new Set(), l = (Array.isArray(set.side) ? set.side : SIDE).filter((id) => id === '|' || (SIDE.includes(id) && !seen.has(id) && seen.add(id)));
+  SIDE.forEach((id, i) => { if (id === '|' || seen.has(id)) return; const prev = SIDE.slice(0, i).filter((x) => x !== '|').pop(); l.splice(prev ? l.indexOf(prev) + 1 : 0, 0, id); seen.add(id); });
+  return l;
+}
+/** Zonder lijntjes aan de rand of vlak na elkaar. */
+const tidy = (l) => l.filter((id, i) => id !== '|' || (l.slice(0, i).some((x) => x !== '|') && l.slice(i + 1).some((x) => x !== '|') && l[i - 1] !== '|'));
+const sidePages = () => [...sideList().filter((id) => id !== '|'), 'instellingen'];
+const keepSide = (l) => { set.side = l && String(l) !== String(SIDE) ? l : null; save('settings'); fillRail(); chrome(); };
+function fillRail() {
+  const l = tidy(sideList()), k = String(l); if (k === railKey) return; railKey = k; let n = 0;
+  const b = (id) => h('button', { 'data-p': id, 'data-s': id === 'instellingen' ? null : id, style: `--n:${n++}`, 'aria-label': PAGES[id][0], onclick: () => go(id) }, icon(PAGES[id][1]), h('span.lab', {}, PAGES[id][0]));
+  $('#rail').replaceChildren(...l.map((id) => (id === '|' ? h('div.sep', { 'data-s': '|' }) : b(id))), h('div.end'), b('instellingen'));
+}
+/** Versleept een rij in een staande lijst. De andere rijen schuiven opzij; bij loslaten krijgt done de nieuwe volgorde. */
+function dragRow(e, n, box, done) {
+  if (e.button > 0) return; const rows = [...box.querySelectorAll('[data-s]')], i0 = rows.indexOf(n), y0 = e.clientY, s0 = box.scrollTop; let y = y0, on = false, at = i0, R, gap, raf;
+  const paint = () => {
+    const d = y - y0 + box.scrollTop - s0, me = R[i0], c = me.y + me.height / 2 + d; n.style.transform = `translateY(${d}px)`; at = R.filter((r, i) => i !== i0 && r.y + r.height / 2 < c).length;
+    rows.forEach((r, i) => { if (i === i0) return; const k = i > i0 ? i - 1 : i, m = i > i0 && k < at ? -1 : i < i0 && k >= at ? 1 : 0; r.style.transform = m ? `translateY(${m * (me.height + gap)}px)` : ''; });
+  };
+  const roll = () => { const q = box.getBoundingClientRect(), v = y < q.top + 50 ? -1 : y > q.bottom - 50 ? 1 : 0; if (v && box.scrollHeight > box.clientHeight) { box.scrollTop += v * 7; paint(); } raf = requestAnimationFrame(roll); };
+  const move = (m) => {
+    if (m.pointerId !== e.pointerId) return; y = m.clientY;
+    if (!on) { if (Math.abs(y - y0) < 6) return; on = rowHeld = true; try { box.setPointerCapture(e.pointerId); } catch { /* al los */ } R = rows.map((r) => r.getBoundingClientRect()); gap = rows[1] ? R[1].y - R[0].bottom : 0; box.classList.add('sorting'); n.classList.add('held'); roll(); }
+    m.preventDefault(); paint();
+  };
+  const up = (m) => {
+    if (m.pointerId !== e.pointerId) return; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (!on) return;
+    cancelAnimationFrame(raf); box.classList.remove('sorting'); n.classList.remove('held'); rows.forEach((r) => (r.style.transform = '')); setTimeout(() => (rowHeld = false), 80);
+    if (m.type === 'pointercancel' || at === i0) return; const l = rows.map((r) => r.dataset.s); l.splice(at, 0, ...l.splice(i0, 1)); done(l);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
+/** Alle pagina's onder elkaar om te verslepen, met lijntjes ertussen. Werkt op pc en iPhone hetzelfde. */
+function orderSheet() {
+  const box = h('div.body.rows'), put = (l) => { keepSide(l); draw(); };
+  const step = (e, i) => { const d = { ArrowUp: -1, ArrowDown: 1 }[e.key], l = sideList(); if (!d || !l[i + d]) return; e.preventDefault(); l.splice(i + d, 0, ...l.splice(i, 1)); put(l); box.children[i + d].querySelector('.grab').focus(); };
+  const draw = () => box.replaceChildren(...sideList().map((id, i) => h('div.srow', { class: id === '|' ? 'line' : '', 'data-s': id },
+    ...(id === '|' ? [h('span.rule'), h('button.rb', { 'aria-label': 'Lijntje weghalen', onclick: () => { const l = sideList(); l.splice(i, 1); put(l); } }, icon('x'))] : [h('span.ic', { class: DOCK_LOOK[id][1] === 'home' ? 'c-blue' : DOCK_LOOK[id][1] }, icon(PAGES[id][1])), h('span.grow', {}, PAGES[id][0])]),
+    h('button.grab', { 'aria-label': `${id === '|' ? 'Lijntje' : PAGES[id][0]} verplaatsen`, onkeydown: (e) => step(e, i) }, h('i'), h('i')))));
+  /** Een nieuw lijntje komt op de onderste plek waar er nog geen staat. */
+  const line = () => { const l = sideList(); let i = l.length - 1; while (i > 0 && (l[i] === '|' || l[i - 1] === '|')) i--; if (i < 1) return toast('Er staat al overal een lijntje'); l.splice(i, 0, '|'); put(l); box.children[i].scrollIntoView({ block: 'center' }); };
+  box.addEventListener('pointerdown', (e) => { const n = e.target.closest('.srow'); if (n && (e.pointerType === 'touch' ? e.target.closest('.grab') : !e.target.closest('.rb'))) dragRow(e, n, box, put); }); draw();
+  layer(h('div.sheet', { role: 'dialog', 'aria-label': 'Volgorde' }, h('header', {}, 'Volgorde', h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), h('div.dim', { style: 'font-size:.82rem;padding:0 1.4rem .5rem' }, 'Sleep de pagina\'s en lijntjes naar hun plek. Dit geldt op je pc en je iPhone.'), box,
+    h('footer', {}, h('button.pill.w', { onclick: closeLayer }, 'Klaar'), h('button.pill', { onclick: line }, icon('plus'), 'Lijntje'), h('span.grow'), h('button.pill', { onclick: () => put(null) }, 'Standaard'))));
+}
+/** Alle pagina's op de iPhone, omdat daar geen zijbalk past. Zelfde groepen als de zijbalk op de pc. */
 function moreMenu() {
-  const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t));
-  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', voorbeelden: 'purple', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', live: 'red', nexkern: 'kern', projecten: 'teal', geld: 'green', plank: 'orange' }[id] || 'black', p[0], () => go(id))).map((b) => { if (toJudge().length && b.textContent === 'Voorbeelden') b.firstChild.append(h('span.n', {}, toJudge().length)); return b; }),
-    it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)), it('pencil-simple', 'black', 'Dock vullen', editDock))));
+  const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t)), groups = [[]];
+  for (const id of tidy(sideList())) { if (id === '|') { groups.push([]); continue; } const c = DOCK_LOOK[id][1], b = it(PAGES[id][1], c === 'home' ? 'blue' : c.slice(2), PAGES[id][0], () => go(id)); if (id === 'voorbeelden' && toJudge().length) b.firstChild.append(h('span.n', {}, toJudge().length)); groups.at(-1).push(b); }
+  groups.push([it('gear-six', 'black', 'Instellingen', () => go('instellingen')), it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)), it('arrows-down-up', 'black', 'Volgorde', orderSheet), it('pencil-simple', 'black', 'Dock', editDock)]);
+  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, groups.map((g) => h('div.all', {}, g))));
 }
 /* ---------- dock zelf vullen ---------- */
 let dockEdit = false, dockHeld = false;
@@ -85,7 +136,7 @@ function editDock() {
 function doneDock() { dockEdit = false; document.body.classList.remove('docking'); document.querySelectorAll('.dveil,.tray,.dx').forEach((x) => x.remove()); chrome(); }
 /** Alles wat nog niet in de dock staat. Tik om erbij te zetten of sleep het naar zijn plek. */
 function tray() {
-  const T = $('.tray'); if (!T) return; const have = dockList(), n = have.filter((x) => x !== '|').length, rest = [...Object.keys(PAGES).filter((k) => Array.isArray(PAGES[k])), 'talk', 'shield', 'licht', 'zoek', 'now', '|'].filter((id) => DOCK_LOOK[id] && (id === '|' || !have.includes(id)) && !(PHONE && (id === 'now' || id === '|')));
+  const T = $('.tray'); if (!T) return; const have = dockList(), n = have.filter((x) => x !== '|').length, rest = [...Object.keys(PAGES), 'talk', 'shield', 'licht', 'zoek', 'now', '|'].filter((id) => DOCK_LOOK[id] && (id === '|' || !have.includes(id)) && !(PHONE && (id === 'now' || id === '|')));
   T.replaceChildren(h('div.row', {}, h('div.grow', {}, h('b', { style: 'font-size:1.05rem' }, 'Vul je dock'), h('div.dim', { style: 'font-size:.8rem' }, `Sleep alles naar zijn plek. ${n} van ${DOCK_MAX} plekken gebruikt`)), h('button.pill.sm', { onclick: () => { delete set.dock; save('settings'); fillDock(); chrome(); tray(); } }, 'Standaard'), h('button.pill.w.sm', { onclick: doneDock }, 'Klaar')),
     h('div.titems', {}, rest.map((id) => h('button', { 'data-t': id, onpointerdown: (e) => dockDrag(e, id, null), onclick: () => { if (dockHeld) return; if (id !== '|' && n >= DOCK_MAX) return toast('Je dock is vol. Sleep hem op een knop om te wisselen.'); keepDock([...have, id]); } }, h('span.ic', { class: DOCK_LOOK[id][1] === 'home' ? 'c-blue' : DOCK_LOOK[id][1] }, icon(dockIcon(id))), h('span', {}, dockName(id))))));
 }
@@ -120,6 +171,7 @@ const hop = (b) => { b.classList.remove('hop'); void b.offsetWidth; b.classList.
 
 /** Werkt badges, statuspil en actieve knoppen bij. */
 function chrome() {
+  if (!rowHeld) fillRail();
   for (const b of document.querySelectorAll('#rail button')) {
     const id = b.dataset.p, c = badge[id]?.() || 0; b.classList.toggle('on', id === page);
     b.querySelectorAll('.bdg,.pip').forEach((x) => x.remove()); if (c) b.append(h('span.bdg', {}, c > 99 ? '99+' : c), h('span.pip'));
@@ -1164,6 +1216,7 @@ const extras = (sw, row) => {
   const state = h('div.dim', { style: 'font-size:.77rem' }, 'Even kijken'), btn = h('button.pill', { onclick: linkClaude }, 'Koppelen');
   hub.wens({ op: 'state' }).then((r) => { state.textContent = r.on ? 'Gekoppeld. Je wensen gaan meteen door' : 'Nog niet gekoppeld'; btn.classList.toggle('w', !r.on); if (r.on) { btn.textContent = 'Loskoppelen'; btn.onclick = null; btn.replaceWith(h('button.pill', { onclick: async () => { try { await hub.wens({ op: 'off' }); toast('Claude is losgekoppeld'); render(undefined, false); } catch (e) { toast(plain(e)); } } }, 'Loskoppelen')); } }, (e) => (state.textContent = /fetch|ERR_|Load failed/i.test(e.message) ? 'Geen verbinding met internet' : plain(e)));
   return [h('div.set', {}, h('div.grow', {}, h('div', { style: 'font-weight:600' }, 'Praat met Claude'), state), btn), row("Kanaalthema's", 'Rood-zwart bij je content, petrol en oranje bij Nexkern', sw(set.tint !== false, (v) => { set.tint = v; save('settings'); paintTheme(); if (v) toast('Kijk maar eens bij Ideeën of Nexkern'); }, "Kanaalthema's")),
+    row('Volgorde', PHONE ? 'Bepaal zelf de volgorde onder Meer, met lijntjes ertussen' : 'Bepaal zelf de volgorde in de zijbalk. Een knop verslepen werkt ook', h('button.pill', { onclick: orderSheet }, 'Aanpassen')),
     row('Dock', PHONE ? 'Bepaal zelf wat er onderin staat. Een knop vasthouden werkt ook' : 'Bepaal zelf wat er onderin staat. Een knop verslepen werkt ook', h('button.pill', { onclick: editDock }, 'Vullen')),
     row('Mijlpalen', [nextMile(tw().followers) && `${nf(nextMile(tw().followers))} volgers`, S.cache.youtube?.subs && `${nf(nextMile(S.cache.youtube.subs))} abonnees`].filter(Boolean).join(' en ').replace(/^/, 'Hierna: '), h('button.pill', { onclick: () => party('tw', nextMile(tw().followers) || 1000) }, 'Voorproefje'))];
 };
@@ -1203,7 +1256,7 @@ function applyBackdrop() { const i = $('#backdrop .img'); i.style.cssText = set.
 /* ---------- zoeken ---------- */
 function palette() {
   const input = h('input', { placeholder: 'Zoek of maak iets', 'aria-label': 'Zoeken' }), res = h('div.res'); let items = [], at = 0, seq = 0;
-  const base = () => [...Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => ({ t: p[0], s: 'Pagina', ic: p[1], c: 'black', run: () => go(id) })),
+  const base = () => [...sidePages().map((id) => ({ t: PAGES[id][0], s: 'Pagina', ic: PAGES[id][1], c: 'black', run: () => go(id) })),
     ...S.projects.filter((p) => !(set.streamMode && p.group === 'bedrijf')).map((p) => ({ t: p.name, s: 'Project', ic: p.icon, c: p.color, run: () => editProject(p) })), ...(set.streamMode ? [] : S.nexkern.leads.map((l) => ({ t: l.name, s: 'Lead', ic: 'briefcase', c: 'kern', run: () => editLead(l) }))), ...S.ideas.map((i) => ({ t: i.title, s: 'Idee', ic: 'lightbulb', c: 'green', run: () => editIdea(i) })),
     ...S.previews.filter((p) => !hidP(p)).map((p) => ({ t: p.title, s: 'Voorbeeld', ic: 'image', c: 'purple', run: () => openPreview(p.id) })), ...openTasks().map((t) => ({ t: t.title, s: 'Taak', ic: 'check-square', c: 'orange', run: () => editTask(t) })), ...yt().videos.map((v) => ({ t: v.title, s: `Video, ${nf(v.views)} weergaven`, ic: 'youtube-logo', c: 'pink', run: () => web('https://www.youtube.com/watch?v=' + v.id) }))];
   const run = (i) => { closeLayer(); i.run(); };
@@ -1221,7 +1274,7 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key === ' ') { e.preventDefault(); if (!$('#layer').children.length) askBar.focus(); }
   if (e.key === 'F11') { e.preventDefault(); hub.win('full'); }
   if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }
-  if (e.ctrlKey && /^[1-9]$/.test(e.key)) { const ids = Object.keys(PAGES).filter((k) => Array.isArray(PAGES[k])); go(ids[e.key - 1]); }
+  if (e.ctrlKey && /^[1-9]$/.test(e.key)) { go(sidePages()[e.key - 1]); }
 });
 
 /* ---------- verversen ---------- */
@@ -1248,10 +1301,10 @@ hub.onTray(() => { set.trayTold = true; save('settings'); });
 
 document.documentElement.classList.toggle('dark', set.theme === 'dark');
 if (PHONE) $('#head').after(askBar.el); applyBackdrop(); buildChrome(); $('#dock').style.setProperty('--base', '650ms'); $('#dock').classList.add('on');
-const fromHash = () => { const to = location.hash.slice(1); return Array.isArray(PAGES[to.split('/')[0]]) ? to : null; };
+const fromHash = () => { const to = location.hash.slice(1); return PAGES[to.split('/')[0]] ? to : null; };
 /** Opent een pagina vanuit een melding, bijvoorbeeld agenda of voorbeelden/v12. Een nieuw voorbeeld kan nog onderweg zijn. */
 function openTo(to) {
-  const [id, item] = String(to).split('/'); if (!Array.isArray(PAGES[id])) return; closeLayer(); go(id); if (id !== 'voorbeelden' || !item) return;
+  const [id, item] = String(to).split('/'); if (!PAGES[id]) return; closeLayer(); go(id); if (id !== 'voorbeelden' || !item) return;
   let n = 0; const look = () => { if (page !== id || $('#layer').children.length) return; if (S.previews.some((p) => p.id === item)) openPreview(item); else if (n++ < 40) setTimeout(look, 500); }; setTimeout(look, 350);
 }
 if (PHONE) addEventListener('hashchange', () => { const to = fromHash(); if (to) { openTo(to); history.replaceState(null, '', location.pathname); } });

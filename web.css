@@ -35,8 +35,8 @@ input,textarea,select,.in{font-size:16px!important}
 .opts button{padding:.6rem 1.05rem;font-size:.9rem}
 .pal{top:calc(env(safe-area-inset-top) + .8rem);width:auto;left:.7rem;right:.7rem;translate:none;animation:pop .35s var(--out)}
 .menu{left:.8rem!important;right:.8rem!important;max-width:none;min-width:0}.menu button{padding:.8rem .7rem}
-.more{position:absolute;left:0;right:0;bottom:0;background:var(--panel-solid);border-radius:1.8rem 1.8rem 0 0;padding:1.4rem 1rem calc(env(safe-area-inset-bottom) + 1.4rem);animation:up .42s var(--out)}
-.all{display:grid;grid-template-columns:repeat(4,1fr);gap:1.2rem .3rem}.all button{display:flex;flex-direction:column;align-items:center;gap:.45rem;font-size:.78rem;font-weight:600}.all .ic{width:3.5rem;height:3.5rem;font-size:1.6rem}
+.more{position:absolute;left:0;right:0;bottom:0;background:var(--panel-solid);border-radius:1.8rem 1.8rem 0 0;padding:1.4rem 1rem calc(env(safe-area-inset-bottom) + 1.4rem);animation:up .42s var(--out);max-height:calc(100dvh - env(safe-area-inset-top) - 1.5rem);overflow-y:auto}
+.all{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1rem .1rem}.all+.all{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}.all button{display:flex;flex-direction:column;align-items:center;gap:.4rem;font-size:min(.72rem,3vw);font-weight:600}.all .ic{width:3.1rem;height:3.1rem;font-size:1.45rem}
 #toasts{bottom:calc(env(safe-area-inset-bottom) + 6.2rem);width:calc(100vw - 1.6rem)}
 
 #door{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:1.4rem;transition:.4s var(--out);pointer-events:none}#door>*{pointer-events:auto}#door.gone{opacity:0;transform:scale(1.06);filter:blur(10px)}
