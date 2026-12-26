@@ -960,18 +960,50 @@ function newPreviews(now) {
 }
 function openPreview(id) {
   const get = () => S.previews.find((p) => p.id === id); if (!get()) return toast('Dit voorbeeld is er niet meer');
-  let vid = last(get()).id, fi = 0, no = false, draft = '', stop = null, turn = 0; const stage = h('div.stage'), strip = h('div.strip2'), side = h('div.body'), foot = h('footer'), re = () => refresh('voorbeelden', 'taken', 'overzicht', 'nexkern');
+  let vid = last(get()).id, fi = 0, no = false, draft = '', turn = 0, slides = [], goal = null, raf = 0; const track = h('div.track', { tabindex: '-1' }), strip = h('div.strip2'), side = h('div.body'), foot = h('footer'), re = () => refresh('voorbeelden', 'taken', 'overzicht', 'nexkern');
+  const count = h('span.count'), back = h('button.vnav.l', { 'aria-label': 'Vorige', onclick: () => pick(fi - 1) }, icon('caret-left')), next = h('button.vnav.r', { 'aria-label': 'Volgende', onclick: () => pick(fi + 1) }, icon('caret-right')), view = h('div.view', {}, track, back, next, count);
   const ver = () => get()?.versions.find((v) => v.id === vid);
-  async function draw() {
-    const my = ++turn, v = ver(), f = v.files[fi]; stop?.(); stop = null; stage.className = 'stage k-' + f.kind; stage.replaceChildren(h('div.empty', {}, icon(MEDIA[f.kind]), h('div', {}, 'Laden')));
-    strip.replaceChildren(...(v.files.length > 1 ? v.files.map((x, i) => h('button.mini', { class: i === fi ? 'on' : '', 'aria-label': x.name || `Bestand ${i + 1}`, onclick: () => { fi = i; draw(); } }, thumb(x))) : [])); strip.hidden = v.files.length < 2;
+  /** Alle bestanden naast elkaar in één rij, zodat je er met je vinger doorheen veegt. Alleen wat in de buurt is wordt geladen. */
+  function draw() {
+    turn++; for (const s of slides) s.stop?.(); const f = ver().files; fi = 0; goal = null;
+    slides = f.map((x) => ({ f: x, el: h('div.stage', { class: 'k-' + x.kind }) })); track.replaceChildren(...slides.map((s) => s.el)); track.scrollLeft = 0;
+    strip.replaceChildren(...(f.length > 1 ? f.map((x, i) => h('button.mini', { 'aria-label': x.name || `Bestand ${i + 1}`, onclick: () => pick(i) }, thumb(x))) : [])); strip.hidden = f.length < 2; at(0);
+  }
+  /** Dit bestand is nu in beeld. */
+  function at(i) {
+    const was = slides[fi]; if (i !== fi && was) { was.el.classList.remove('zoom'); was.el.querySelector('video,audio')?.pause(); if (was.stop) { was.stop(); was.stop = was.on = null; } } fi = i;
+    [...strip.children].forEach((b, k) => b.classList.toggle('on', k === i)); const b = strip.children[i]; if (b) strip.scrollTo({ left: b.offsetLeft - strip.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2, behavior: reduced.matches ? 'auto' : 'smooth' });
+    count.textContent = `${i + 1} van ${slides.length}`; count.hidden = slides.length < 2; back.hidden = i < 1; next.hidden = i > slides.length - 2; for (const k of [i, i + 1, i - 1]) if (slides[k]) fill(slides[k], k === i);
+    for (const [k, o] of slides.entries()) if (Math.abs(k - i) > 3 && o.up && o.f.kind !== 'model') { o.up = false; o.el.replaceChildren(); } // grote foto's niet allemaal in het geheugen houden
+  }
+  function pick(i) { if (!slides[i] || i === fi) return; const near = Math.abs(i - fi) === 1 && !reduced.matches; goal = i; at(i); track.scrollTo({ left: i * track.clientWidth, behavior: near ? 'smooth' : 'instant' }); }
+  track.addEventListener('touchstart', () => (goal = null), { passive: true }); track.addEventListener('wheel', () => (goal = null), { passive: true });
+  track.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const w = track.clientWidth; if (!w) return; if (goal != null) { if (Math.abs(track.scrollLeft - goal * w) < 2) goal = null; return; } const i = Math.min(slides.length - 1, Math.max(0, Math.round(track.scrollLeft / w))); if (i !== fi) at(i); }); }, { passive: true });
+  let wide = 0; new ResizeObserver(() => { const w = track.clientWidth; if (w && w !== wide) { wide = w; track.scrollTo({ left: fi * w, behavior: 'instant' }); } }).observe(track);
+  async function fill(s, now) {
+    const { f, el } = s, my = turn, here = () => my === turn && el.isConnected;
+    // Een 3D-model is zwaar en wil zelf slepen. Op de iPhone begint het daarom pas na een tik, zodat vegen gewoon werkt.
+    if (f.kind === 'model') {
+      if (s.on) return; const still = !now || PHONE; if (still) { if (!s.up) { s.up = true; poster(s); } return; } return spin(s);
+    }
+    if (s.up) return; s.up = true; el.replaceChildren(h('div.empty', {}, icon(MEDIA[f.kind]), h('div', {}, 'Laden')));
     try {
-      const src = await hub.media(f.id); if (my !== turn || !stage.isConnected) return;
-      if (f.kind === 'model') { const { showModel } = await import('./model.js'); if (my !== turn) return; const box = h('div.m3'); stage.replaceChildren(box, h('div.hint', {}, PHONE ? 'Sleep om te draaien, knijp om te zoomen' : 'Sleep om te draaien, scroll om te zoomen')); const s = await showModel(box, src, reduced.matches); if (my !== turn) s(); else stop = s; }
-      else if (f.kind === 'video') stage.replaceChildren(h('video', { src, controls: true, playsInline: true, loop: true }));
-      else if (f.kind === 'audio') stage.replaceChildren(h('div.empty', {}, icon('file-audio'), h('b', {}, f.name || 'Geluid'), h('audio', { src, controls: true })));
-      else { const im = h('img', { src, alt: get()?.title || '', draggable: false }); stage.replaceChildren(im); im.onclick = (e) => { const r = im.getBoundingClientRect(), x = (e.clientX - r.x) / r.width, y = (e.clientY - r.y) / r.height; stage.classList.toggle('zoom'); if (stage.classList.contains('zoom')) { stage.scrollLeft = x * stage.scrollWidth - stage.clientWidth / 2; stage.scrollTop = y * stage.scrollHeight - stage.clientHeight / 2; } }; }
-    } catch (e) { if (my === turn) stage.replaceChildren(empty('warning', 'Laden lukte niet', /inlog|Log eerst/i.test(e.message) ? plain(e) : 'Kijk of je internet hebt en probeer het opnieuw.'), h('button.pill.w.again', { onclick: draw }, 'Opnieuw')); }
+      const src = await hub.media(f.id); if (!here()) return;
+      if (f.kind === 'video') el.replaceChildren(h('video', { src, controls: true, playsInline: true, loop: true, preload: 'metadata' }));
+      else if (f.kind === 'audio') el.replaceChildren(h('div.empty', {}, icon('file-audio'), h('b', {}, f.name || 'Geluid'), h('audio', { src, controls: true })));
+      else { const im = h('img', { src, alt: get()?.title || '', draggable: false }); await im.decode().catch(() => {}); if (!here() || !s.up) return; el.replaceChildren(im); im.onclick = (e) => { const r = im.getBoundingClientRect(), x = (e.clientX - r.x) / r.width, y = (e.clientY - r.y) / r.height; el.classList.toggle('zoom'); if (el.classList.contains('zoom')) { el.scrollLeft = x * el.scrollWidth - el.clientWidth / 2; el.scrollTop = y * el.scrollHeight - el.clientHeight / 2; } }; }
+    } catch (e) { s.up = false; if (here()) broken(s, e, () => fill(s, true)); }
+  }
+  const broken = (s, e, again) => s.el.replaceChildren(empty('warning', 'Laden lukte niet', /inlog|Log eerst/i.test(e.message) ? plain(e) : 'Kijk of je internet hebt en probeer het opnieuw.'), h('button.pill.w.again', { onclick: again }, 'Opnieuw'));
+  function poster(s) { const p = thumb(s.f); p.classList.add('post'); s.el.classList.remove('spin'); s.el.replaceChildren(p, h('button.pill.w.again', { onclick: () => spin(s) }, icon('cube'), 'Bekijk in 3D')); }
+  async function spin(s) {
+    const my = turn; if (s.on) return; s.on = {}; const key = s.on, ok = () => my === turn && s.on === key && s.el.isConnected; s.el.replaceChildren(h('div.empty', {}, icon('cube'), h('div', {}, 'Laden')));
+    s.stop = () => { s.up = true; poster(s); };
+    try {
+      const src = await hub.media(s.f.id), { showModel } = await import('./model.js'); if (!ok()) return; const box = h('div.m3');
+      s.el.classList.add('spin'); s.el.replaceChildren(box, h('div.hint', {}, PHONE ? 'Sleep om te draaien, knijp om te zoomen' : 'Sleep om te draaien, scroll om te zoomen'), ...[PHONE && h('button.pill.sm.done3', { onclick: () => { s.stop?.(); s.stop = s.on = null; } }, icon('x'), 'Klaar')].filter(Boolean));
+      const end = await showModel(box, src, reduced.matches); if (!ok()) return end(); s.stop = () => { end(); poster(s); };
+    } catch (e) { if (ok()) { s.stop = s.on = null; broken(s, e, () => spin(s)); } }
   }
   async function tell() {
     const p = get(), v = ver(), t = taskFor(p); try {
@@ -990,7 +1022,7 @@ function openPreview(id) {
     const pick = h('select.in', { 'aria-label': 'Hoort bij taak', onchange: (e) => { get().task = e.target.value; save('previews'); re(); } }, h('option', { value: '' }, 'Geen taak'), S.tasks.filter((x) => !hid(x) && (!x.done || x.id === p.task)).map((x) => h('option', { value: x.id }, x.title))); pick.value = t ? p.task : '';
     const box = h('textarea.in', { rows: 3, placeholder: no ? 'Wat moet er anders?' : 'Bijvoorbeeld je keuze, of wat er anders moet', 'aria-label': 'Opmerking voor Claude', oninput: () => (draft = box.value) }); box.value = draft;
     side.replaceChildren(...[
-      p.versions.length > 1 && h('div.f', {}, h('label', {}, 'Versie'), h('div.opts', {}, [...p.versions].reverse().map((x) => h('button', { class: x.id === vid ? 'on' : '', onclick: () => { vid = x.id; fi = 0; no = false; draft = ''; paint(); draw(); } }, x.id.slice(1))))),
+      p.versions.length > 1 && h('div.f', {}, h('label', {}, 'Versie'), h('div.opts', {}, [...p.versions].reverse().map((x) => h('button', { class: x.id === vid ? 'on' : '', onclick: () => { vid = x.id; no = false; draft = ''; paint(); draw(); } }, x.id.slice(1))))),
       h('div.row', {}, judged(v, !newest), h('span.dim', { style: 'font-size:.78rem' }, ago(v.at))),
       v.note && h('div.f', {}, h('label', {}, 'Van Claude'), h('div.sel', { style: 'white-space:pre-wrap;line-height:1.5' }, v.note)),
       v.state !== 'wacht' && v.comment && h('div.f', {}, h('label', {}, 'Jouw opmerking'), h('div.sel', { style: 'white-space:pre-wrap;line-height:1.5' }, v.comment)),
@@ -998,10 +1030,10 @@ function openPreview(id) {
       h('div.f', {}, h('label', {}, 'Hoort bij taak'), pick),
       v.state !== 'wacht' && newest && !v.told && h('div.card', {}, h('div.dim', { style: 'font-size:.82rem;margin-bottom:.6rem' }, 'Claude heeft dit oordeel nog niet binnen.'), h('button.pill.sm', { onclick: async (e) => { const b = e.currentTarget; b.disabled = true; const r = await tell(); b.disabled = false; if (r === 'los') linkClaude(); else toast(r === true ? 'Claude weet het' : r); } }, icon('sparkle'), 'Stuur naar Claude')),
     ].filter(Boolean));
-    foot.replaceChildren(...[...(!newest ? [h('button.pill.w', { onclick: () => { vid = last(get()).id; fi = 0; paint(); draw(); } }, 'Naar de nieuwste versie')] : no ? [h('button.pill.w.bad', { onclick: () => judge('nee') }, icon('x'), 'Afkeuren'), h('button.pill', { onclick: () => { no = false; paint(); } }, 'Terug')]
+    foot.replaceChildren(...[...(!newest ? [h('button.pill.w', { onclick: () => { vid = last(get()).id; paint(); draw(); } }, 'Naar de nieuwste versie')] : no ? [h('button.pill.w.bad', { onclick: () => judge('nee') }, icon('x'), 'Afkeuren'), h('button.pill', { onclick: () => { no = false; paint(); } }, 'Terug')]
       : [v.state !== 'ja' && h('button.pill.w.good', { onclick: () => { if (v.state !== 'wacht') draft = ''; judge('ja'); } }, icon('check'), 'Goedkeuren'), h('button.pill', { onclick: () => { no = true; draft ||= v.comment || ''; paint(); side.querySelector('textarea').focus(); } }, icon('x'), v.state === 'nee' ? 'Aanpassen' : 'Afkeuren')]), h('span.grow'), !no && h('button.rb', { 'aria-label': 'Voorbeeld verwijderen', title: 'Verwijderen', onclick: () => { closeLayer(); drop('previews', get(), 'Voorbeeld', 'voorbeelden', 'taken'); } }, icon('trash'))].filter(Boolean));
   }
-  layer(h('div.sheet.look', { role: 'dialog', 'aria-label': get().title }, h('div.lside', {}, h('header', {}, h('span', {}, get().title), h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), side, foot), h('div.lmain', {}, stage, strip))); paint(); draw();
+  layer(h('div.sheet.look', { role: 'dialog', 'aria-label': get().title, onkeydown: (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && !/INPUT|TEXTAREA|SELECT|VIDEO|AUDIO/.test(e.target.tagName)) { e.preventDefault(); pick(fi + d); } }, tabindex: '-1' }, h('div.lside', {}, h('header', {}, h('span', {}, get().title), h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), side, foot), h('div.lmain', {}, view, strip))); paint(); draw(); $('.sheet.look').focus({ preventScroll: true });
 }
 /* ---------- geld ---------- */
 const eur = (c) => (c < 0 ? '-' : '') + '€\u00a0' + (Math.abs(c) / 100).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur0 = (c) => (Math.round(c / 100) < 0 ? '-' : '') + '€\u00a0' + nf(Math.abs(c / 100));

@@ -66,3 +66,4 @@ select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem}
 .ask{flex:none;height:3rem;margin:0 .8rem .7rem;min-width:0}.ain{min-height:3rem;border-radius:1.5rem;padding:.3rem .35rem .3rem 1rem}.ain>svg{margin-bottom:.65rem}.ask textarea{height:2.35rem}.am,.as{width:2.35rem;height:2.35rem;font-size:1.2rem}.look select.in{width:100%}
 
 .strs{min-height:0}.strm{flex-wrap:wrap;gap:.6rem 1.2rem}.strm>.grow{flex:1 1 100%}.svs{flex-direction:row;gap:1rem;margin-left:auto}.strs>.pan{flex:1;min-height:15rem}.strs>.seg{align-self:flex-start;flex:none}
+.vnav{display:none}.view:has(.spin) .vnav:not([hidden]){display:grid}
