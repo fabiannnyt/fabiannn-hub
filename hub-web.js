@@ -5,7 +5,7 @@ const K = (n) => 'hub:' + n;
 const get = (n) => { try { return JSON.parse(localStorage.getItem(K(n))); } catch { return null; } };
 const put = (n, v) => { try { localStorage.setItem(K(n), JSON.stringify(v)); } catch { /* vol geheugen: de pc heeft alles nog */ } };
 const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses'];
-const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history'];
+const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history', 'mail'];
 let onData = () => {}, onState = () => {}, timer = null, fast = 0;
 
 const local = {
@@ -78,5 +78,7 @@ globalThis.hub = {
   search: async (q) => { const w = q.toLowerCase().split(/\s+/); return files().list.filter((f) => w.every((x) => f[0].toLowerCase().includes(x))).slice(0, 60).map(item); },
   fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
   cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
+  // Op de telefoon alleen afzender en onderwerp. De tekst blijft op de pc.
+  mail: { state: async () => ({ on: false, items: [], ...get('mail'), email: '', error: '' }), onChange: () => {}, onAuth: () => {} },
   youtube: no, twitch: no, details: no, notify: no, win: no, capture: no, autostart: no, shortcut: no, open: no, reveal: no, text: no, link: no, unlink: no, pickBackdrop: no, pickCsv: no, pickRoot: no,
 };

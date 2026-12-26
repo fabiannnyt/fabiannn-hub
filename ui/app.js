@@ -26,6 +26,7 @@ const PAGES = {
   overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], ideeen: ['Ideeën', 'lightbulb', ideeen], projecten: ['Projecten', 'kanban', projecten], taken: ['Taken', 'check-square', taken],
   _1: null,
   streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], agenda: ['Agenda', 'calendar-blank', agenda],
+  mail: ['Mail', 'envelope', mailPage],
   _2: null,
   documenten: ['Documenten', 'folder', documenten], nexkern: ['Nexkern', 'briefcase', nexkern],
   _3: 'end',
@@ -34,7 +35,9 @@ const PAGES = {
 const DOCK = [['overzicht', 'door-open', 'home', 'Overzicht'], '|', ['streams', 'twitch-logo', 'c-purple', 'Twitch'], ['agenda', 'calendar-blank', 'c-white', 'Agenda'], ['taken', 'check-square', 'c-orange', 'Taken'], ['youtube', 'youtube-logo', 'c-pink', 'YouTube'], ['ideeen', 'lightbulb', 'c-green', 'Ideeën'], ['documenten', 'folder', 'c-blue', 'Documenten'], '|', 'now', 'shield'];
 
 /* ---------- raamwerk ---------- */
-const openTasks = () => S.tasks.filter((t) => !t.done && !(set.streamMode && t.area === 'nexkern'));
+/** Taken van Nexkern en taken uit je mail zijn niet voor kijkers. */
+const hid = (t) => !!(t && set.streamMode && (t.area === 'nexkern' || t.mail));
+const openTasks = () => S.tasks.filter((t) => !t.done && !hid(t));
 const waiting = () => S.projects.filter((p) => p.status === 'jij' && !p.archived && !(set.streamMode && p.group === 'bedrijf'));
 /** Zet gewijzigde velden terug op het item met dit id, ook als het bestand intussen van buitenaf is bijgewerkt. */
 const put = (coll, id, v) => { const it = S[coll].find((x) => x.id === id); if (it) Object.assign(it, v); else S[coll].unshift({ ...v, id }); };
@@ -59,7 +62,7 @@ function buildChrome() {
 /** Alle pagina's op de iPhone, omdat daar geen zijbalk past. */
 function moreMenu() {
   const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t));
-  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', ideeen: 'green', documenten: 'blue', vandaag: 'red', nexkern: 'kern', projecten: 'teal' }[id] || 'black', p[0], () => go(id))),
+  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', nexkern: 'kern', projecten: 'teal' }[id] || 'black', p[0], () => go(id))),
     it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)))));
 }
 const hop = (b) => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); };
@@ -115,7 +118,7 @@ async function theme(e) {
   document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 750, easing: 'cubic-bezier(.5,0,.15,1)', pseudoElement: '::view-transition-new(root)' });
 }
 function streamMode(on, quiet) {
-  set.streamMode = on; hub.set('settings', set).then(() => render(undefined, false));
+  set.streamMode = on; mailOpen = null; hub.set('settings', set).then(async () => { mail = await hub.mail.state(); mailAll = null; mailKind = 'belangrijk'; render(undefined, false); });
   if (!quiet) toast(on ? 'Streammodus aan: Nexkern en privémappen zijn verborgen' : 'Streammodus uit: alles is weer zichtbaar');
 }
 
@@ -354,7 +357,7 @@ function projecten() {
 const taskRow = (t, i, after) => h('div.task.rise', { class: t.done ? 'done' : '', style: `--d:${i}`, onclick: () => editTask(t) }, tick(t, 'tasks', after), h('div.grow', {}, h('div.t', { style: 'font-weight:570' }, t.title), t.note && h('div.dim.cut', { style: 'font-size:.76rem' }, t.note)), t.project && S.projects.some((p) => p.id === t.project) && h('span.tag.wide', {}, S.projects.find((p) => p.id === t.project).name), t.due && h('span.tag', { style: !t.done && t.due < TODAY() ? 'background:#e5304a' : '' }, dayName(t.due)));
 const quick = (ph, add) => { const i = h('input', { placeholder: ph, 'aria-label': ph, onkeydown: (e) => { if (e.key === 'Enter') { e.stopPropagation(); go_(); } } }); const go_ = () => { const v = i.value.trim(); if (v) { add(v); } }; return h('div.quick', {}, i, h('button.pill.w', { onclick: go_ }, 'Toevoegen')); };
 function taken() {
-  const col = (area, name, d) => { const l = S.tasks.filter((t) => t.area === area), re = () => refresh('taken'); return h('div.card.pop', { style: `--d:${d}` }, h('div.row', { style: 'margin-bottom:.8rem' }, h('h3.grow', { style: 'font-size:1rem' }, name), h('span.dim.num', {}, `${l.filter((t) => t.done).length} van ${l.length} klaar`)), quick('Nieuwe taak', (v) => { S.tasks.unshift({ id: uid(), title: v, area, done: false }); save('tasks'); re(); setTimeout(() => document.querySelectorAll('.quick input')[d]?.focus(), 30); }), [...l.filter((t) => !t.done), ...l.filter((t) => t.done)].map((t, i) => taskRow(t, i, re)), !l.length && empty('check-square', 'Niets te doen')); };
+  const col = (area, name, d) => { const l = S.tasks.filter((t) => t.area === area && !hid(t)), re = () => refresh('taken'); return h('div.card.pop', { style: `--d:${d}` }, h('div.row', { style: 'margin-bottom:.8rem' }, h('h3.grow', { style: 'font-size:1rem' }, name), h('span.dim.num', {}, `${l.filter((t) => t.done).length} van ${l.length} klaar`)), quick('Nieuwe taak', (v) => { S.tasks.unshift({ id: uid(), title: v, area, done: false }); save('tasks'); re(); setTimeout(() => document.querySelectorAll('.quick input')[d]?.focus(), 30); }), [...l.filter((t) => !t.done), ...l.filter((t) => t.done)].map((t, i) => taskRow(t, i, re)), !l.length && empty('check-square', 'Niets te doen')); };
   return { tools: [h('button.pill', { onclick: () => { const old = S.tasks; const n = old.filter((t) => t.done).length; if (!n) return toast('Er is nog niets afgevinkt'); S.tasks = old.filter((t) => !t.done); save('tasks'); refresh('taken'); toast(`${n} afgeronde taken opgeruimd`, { label: 'Ongedaan maken', run: () => { S.tasks = old; save('tasks'); refresh('taken'); } }); } }, 'Afgerond opruimen')], body: h('div.grid.g2', { style: 'align-items:start' }, col('content', 'Content', 0), set.streamMode ? locked('Nexkern-taken') : col('nexkern', 'Nexkern', 1)) };
 }
 const locked = (what) => h('div.card', { style: 'min-height:16rem' }, h('div.lock', {}, icon('shield-check'), h('b', { style: 'font-size:1.05rem' }, `${what} verborgen`), h('div.dim', {}, 'Streammodus staat aan, zodat kijkers dit niet zien.'), h('button.pill.w', { onclick: () => { muteUntilOff = true; streamMode(false); } }, 'Toch tonen')));
@@ -465,10 +468,10 @@ let calDay = null, gridTop = null;
 const calView = () => (VIEWS.some((v) => v[0] === set.calView) ? set.calView : 'maand');
 function showDay(d, view = 'dag') { calDay = d; set.calView = view; save('settings'); gridTop = null; if (page === 'agenda') render(undefined, false); else go('agenda'); }
 /** Taken met deze datum. Vandaag hoort daar ook bij wat nog open staat van eerder. */
-const tasksOn = (day) => S.tasks.filter((t) => !(set.streamMode && t.area === 'nexkern') && t.due && (t.due === day || (day === TODAY() && !t.done && t.due < day))).sort((a, b) => !!a.done - !!b.done);
+const tasksOn = (day) => S.tasks.filter((t) => !hid(t) && t.due && (t.due === day || (day === TODAY() && !t.done && t.due < day))).sort((a, b) => !!a.done - !!b.done);
 const openEvent = (e, d) => { if (e.video) web('https://www.youtube.com/watch?v=' + e.video); else if (e.lead) editLead(S.nexkern.leads.find((l) => l.id === e.lead)); else editEvent(S.events.find((q) => q.id === e.id), iso(d)); };
 const taskOf = (e) => e.task && S.tasks.find((t) => t.id === e.task);
-const evName = (e) => (set.streamMode && e.type === 'nexkern' ? 'Afspraak' : taskOf(e)?.title || e.title), evColor = (e) => EVT[e.type]?.[1] || EVT.anders[1];
+const evName = (e) => (set.streamMode && (e.type === 'nexkern' || hid(taskOf(e))) ? 'Afspraak' : taskOf(e)?.title || e.title), evColor = (e) => EVT[e.type]?.[1] || EVT.anders[1];
 const evChip = (e, d) => h('button.ev', { class: taskOf(e)?.done ? 'done' : '', onpointerdown: (x) => { if (e.id && !(PHONE && calView() === 'maand')) { x.stopPropagation(); carry(x, { text: evName(e), mins: e.mins || 60, drop: (to) => moveEvent(e, iso(d), to) }); } }, style: `background:${evColor(e)};text-align:left`, title: [e.time, e.title, e.note].filter(Boolean).join('\n'), onclick: (x) => { x.stopPropagation(); if (!held) openEvent(e, d); } }, `${e.time ? e.time + ' ' : ''}${evName(e)}`);
 
 /** Even vasthouden. Kort tikken en scrollen blijven gewoon werken. */
@@ -505,7 +508,7 @@ const whenText = (to) => dayName(to.day) + (to.time ? ` om ${to.time}` : '');
 function placeTask(t, to) {
   t = S.tasks.find((x) => x.id === t.id); if (!t) return; const was = structuredClone(S.events), due = t.due; let b = S.events.find((e) => e.task === t.id && e.date);
   if (to.time) { if (!b) S.events.push((b = { id: uid(), title: t.title, type: t.area === 'nexkern' ? 'nexkern' : 'anders', mins: 60, note: '', task: t.id })); b.time = to.time; } if (b) b.date = to.day; t.due = to.day;
-  undoable(`${set.streamMode && t.area === 'nexkern' ? 'Taak' : t.title}: ${whenText(to)}`, () => { putBack(was, b?.id); const x = S.tasks.find((q) => q.id === t.id); if (x) x.due = due; });
+  undoable(`${hid(t) ? 'Taak' : t.title}: ${whenText(to)}`, () => { putBack(was, b?.id); const x = S.tasks.find((q) => q.id === t.id); if (x) x.due = due; });
 }
 /** Verplaatst een afspraak. Bij een herhaling verschuift alleen deze ene keer. */
 function moveEvent(e, day, to) {
@@ -600,7 +603,46 @@ function vandaag() {
       h('div.card.mag.pop', {}, h('h3', { style: 'margin-bottom:.5rem' }, 'Je dag'), rows.length ? rows : h('div.dim', {}, 'Nog niets gepland vandaag.')),
       h('div.card.pop', { style: '--d:1' }, h('div.row', {}, h('h3.grow', {}, 'To-do'), l.length > 0 && h('span.dim.num', {}, `${done} van ${l.length} klaar`)), l.length > 0 && h('div.prog', {}, h('i', { style: `width:${(done / l.length) * 100}%` })), dayTodo(d, true)),
       !set.streamMode && h('div.card.ora.pop', { style: '--d:2' }, h('h3', { style: 'margin-bottom:.5rem' }, 'Leads opvolgen'), leads.length ? leads.map((x) => h('button.task', { onclick: () => editLead(x) }, h('div.grow', {}, h('div', { style: 'font-weight:600' }, x.name), h('div', { style: 'font-size:.78rem;opacity:.8' }, x.next || 'Opvolgen')), x.nextDate < day && h('span.tag', {}, 'te laat'))) : h('div', { style: 'opacity:.75' }, 'Niemand om op te volgen.')),
-      h('div.card.pop', { style: '--d:3' }, h('div.row', { style: 'margin-bottom:.5rem' }, h('h3.grow', {}, 'Morgen'), h('button.pill.sm', { onclick: () => showDay(next) }, 'Bekijken')), tom.map((e) => line(e, e.time || 'dag', '', '', () => openEvent(e, next))), h('div.dim', { style: 'margin-top:.4rem' }, tomT.length ? `${tomT.length} ${tomT.length === 1 ? 'taak' : 'taken'} op je lijst` : tom.length ? '' : 'Nog leeg.'))) };
+      mail.on && !set.streamMode && h('div.card.pop', { style: '--d:3' }, h('div.row', { style: 'margin-bottom:.4rem' }, h('h3.grow', {}, 'Belangrijke mail'), h('button.pill.sm', { onclick: () => go('mail') }, 'Alles')), (mail.items || []).length ? mail.items.slice(0, 4).map((m) => mailRow({ ...m, snippet: '' }, () => { if (PHONE) return gmail(m.id); mailKind = 'belangrijk'; mailOpen = m.id; go('mail'); })) : h('div.dim', {}, 'Geen belangrijke mails.')),
+      h('div.card.pop', { style: '--d:4' }, h('div.row', { style: 'margin-bottom:.5rem' }, h('h3.grow', {}, 'Morgen'), h('button.pill.sm', { onclick: () => showDay(next) }, 'Bekijken')), tom.map((e) => line(e, e.time || 'dag', '', '', () => openEvent(e, next))), h('div.dim', { style: 'margin-top:.4rem' }, tomT.length ? `${tomT.length} ${tomT.length === 1 ? 'taak' : 'taken'} op je lijst` : tom.length ? '' : 'Nog leeg.'))) };
+}
+
+/* ---------- mail ---------- */
+let mail = await hub.mail.state(), mailKind = 'belangrijk', mailAll = null, mailOpen = null;
+const when = (t) => (iso(new Date(t)) === TODAY() ? `${pad(new Date(t).getHours())}:${pad(new Date(t).getMinutes())}` : dateNL(t));
+const mailItems = () => (mailKind === 'alles' ? mailAll : mail.items) || [];
+const gmail = (id) => web(`https://mail.google.com/mail/u/${mail.email ? '?authuser=' + encodeURIComponent(mail.email) : '0/'}${id ? '#all/' + id : ''}`);
+const mailRow = (m, run) => h('button.task.mail', { class: (m.unread ? 'new ' : '') + (mailOpen === m.id ? 'cur' : ''), onclick: run }, h('span.ava2', { style: `--h:${[...m.from].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)}` }, (m.from.match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase()), h('div.grow', { style: 'min-width:0' }, h('div.row', { style: 'gap:.5rem' }, h('span.grow.cut.who', {}, m.from), h('span.faint.num', { style: 'font-size:.74rem' }, when(m.at))), h('div.cut.sub', {}, m.subject), m.snippet && h('div.cut.dim', { style: 'font-size:.78rem' }, m.snippet)));
+/** Mail in een afgesloten vak: geen scripts en geen plaatjes van internet, dus afzenders zien niet dat je hem leest. */
+function mailBody(d) {
+  if (!d.html) return h('pre.sel.mtext', {}, d.text || 'Deze mail heeft geen tekst.');
+  const f = h('iframe.mframe', { sandbox: 'allow-popups allow-popups-to-escape-sandbox', referrerpolicy: 'no-referrer', title: 'Inhoud van de mail' });
+  f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><base target="_blank"><style>body{font:15px/1.55 system-ui;margin:18px;color:#1c1a1f;background:#fff;overflow-wrap:anywhere}img{max-width:100%;height:auto}img:not([src^="data:"]){display:none}table{max-width:100%}</style></head><body>${d.html}</body></html>`; return f;
+}
+function mailPage() {
+  if (set.streamMode) return { body: h('div.card.pop', {}, empty('eye-slash', 'Je mail is verborgen', 'Zet streammodus uit om hem weer te zien.')) };
+  if (!mail.on) return { body: h('div.card.pop', {}, empty('envelope', 'Je mail is nog niet gekoppeld', PHONE ? 'Koppel Gmail één keer in de hub op je pc. Hier zie je dan de afzender en het onderwerp.' : 'De hub kan daarna alleen meelezen. Versturen of wissen kan hij niet.'), !PHONE && h('div', { style: 'text-align:center;padding-bottom:1.5rem' }, h('button.pill.w', { onclick: linkMail }, 'Gmail koppelen'))) };
+  const l = mailItems(), row = (m) => mailRow(m, () => { if (PHONE) return gmail(m.id); mailOpen = m.id; render(undefined, false); }), none = empty('envelope', l === mailAll || mail.items ? 'Geen belangrijke mails' : 'Je mail wordt opgehaald');
+  const n = l.filter((m) => m.unread).length, note = mail.error && h('div', { role: 'alert', style: 'color:#ff9aa9;margin-bottom:.6rem' }, mail.error);
+  if (PHONE) return { tools: [h('button.pill', { onclick: () => gmail() }, 'Open Gmail')], body: h('div.card.pop', {}, h('div.dim', { style: 'margin-bottom:.4rem;font-size:.82rem' }, n ? `${n} ongelezen` : 'Alles gelezen'), l.length ? l.map(row) : none) };
+  const cur = l.find((m) => m.id === mailOpen), box = h('div.card.pop.mread', { style: '--d:1' });
+  if (!cur) box.append(empty('envelope', 'Kies een mail', 'De tekst blijft op je pc.')); else {
+    const b = h('div.mbody', {}, h('div.dim', {}, 'Laden'));
+    box.append(h('div.row', { style: 'align-items:flex-start;gap:1rem' }, h('div.grow', { style: 'min-width:0' }, h('div.sel', { style: 'font-size:1.2rem;font-weight:640;letter-spacing:-.02em;line-height:1.3' }, cur.subject), h('div.dim.sel', { style: 'margin-top:.25rem' }, `${cur.from}${cur.address && cur.address !== cur.from ? ` (${cur.address})` : ''}, ${dateNL(cur.at, { weekday: 'long', day: 'numeric', month: 'long' })} ${pad(new Date(cur.at).getHours())}:${pad(new Date(cur.at).getMinutes())}`)),
+      h('button.pill', { onclick: () => { S.tasks.unshift({ id: uid(), title: `Mail: ${cur.subject}`.slice(0, 120), area: 'content', done: false, due: TODAY(), mail: true, note: `Van ${cur.from}` }); save('tasks'); chrome(); toast('Staat op je to-dolijst van vandaag'); } }, icon('plus'), 'Taak'), h('button.pill', { onclick: () => gmail(cur.id) }, 'Gmail', icon('arrow-up-right'))), b);
+    hub.mail.read(cur.id).then((d) => b.replaceChildren(...[d.files.length > 0 && h('div.dim', { style: 'margin-bottom:.6rem;font-size:.82rem' }, `Bijlagen, te openen in Gmail: ${d.files.join(', ')}`), mailBody(d)].filter(Boolean))).catch(() => b.replaceChildren(h('div.dim', {}, 'Deze mail openen lukte niet. Probeer het in Gmail.')));
+  }
+  return { tools: [segment([['belangrijk', 'Belangrijk'], ['alles', 'Hele inbox']], mailKind, async (k) => { mailKind = k; mailOpen = null; if (k === 'alles') { mailAll = null; render(undefined, false); mailAll = await hub.mail.list('alles').catch(() => { toast('Je inbox ophalen lukte niet'); return []; }); } if (page === 'mail') render(undefined, false); }), h('button.rb', { 'aria-label': 'Verversen', onclick: async () => { await hub.mail.refresh(); if (mailKind === 'alles') mailAll = await hub.mail.list('alles').catch(() => mailAll); refresh('mail'); } }, icon('arrow-clockwise'))],
+    body: h('div.mailgrid', {}, h('div.card.pop.mlist', {}, note, l.length ? l.map(row) : none), box) };
+}
+function linkMail() {
+  const step = (n, ...k) => h('div', { style: 'display:flex;gap:.8rem' }, h('span.ic.c-blue', { style: 'width:1.7rem;height:1.7rem;font-size:.8rem;font-weight:700;flex:none' }, n), h('div.grow', { style: 'line-height:1.5' }, ...k)), to = (t, u) => h('button.pill.sm', { style: 'margin-bottom:.35rem', onclick: () => web(u) }, t, icon('arrow-up-right')), G = 'https://console.cloud.google.com/';
+  const say = h('div', { role: 'alert', style: 'color:#ff9aa9;min-height:1.3rem' });
+  layer(h('div.sheet', { role: 'dialog', 'aria-label': 'Gmail koppelen' }, h('header', {}, 'Gmail koppelen', h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), h('div.body', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.dim', {}, 'Eénmalig, ongeveer tien minuten. De hub mag daarna alleen lezen. De tekst van je mails blijft op deze pc, je iPhone krijgt alleen afzender en onderwerp.'),
+    step(1, to('Project maken', G + 'projectcreate'), h('div', {}, 'Naam: ', h('b', {}, 'Fabiannn Hub'), '. Klik op Maken.')), step(2, to('Gmail API aanzetten', G + 'apis/library/gmail.googleapis.com'), h('div', {}, 'Controleer of bovenaan Fabiannn Hub staat en klik op Inschakelen.')),
+    step(3, to('Gegevens invullen', G + 'auth/overview'), h('div', {}, 'Klik op Aan de slag. Vul de naam en je e-mailadres in en kies bij Doelgroep ', h('b', {}, 'Extern'), '.')), step(4, to('App publiceren', G + 'auth/audience'), h('div', {}, 'Klik op App publiceren. Anders moet je elke week opnieuw koppelen.')),
+    step(5, to('Sleutel maken', G + 'auth/clients/create'), h('div', {}, 'Kies als type ', h('b', {}, 'Desktop-app'), ', klik op Maken en download het JSON-bestand.')), step(6, 'Kies hieronder dat bestand en geef toestemming in je browser. Google waarschuwt dat de app niet is geverifieerd. Dat klopt, want het is je eigen app: kies Geavanceerd en ga door. Het gedownloade bestand mag je daarna weggooien.'), say),
+    h('footer', {}, h('button.pill.w', { onclick: async () => { say.textContent = ''; try { if (await hub.mail.link()) say.textContent = 'Ga verder in je browser'; } catch (e) { say.textContent = e.message.replace(/^.*Error: /, ''); } } }, 'Bestand kiezen'), h('button.pill', { onclick: closeLayer }, 'Annuleren'))));
 }
 
 /* ---------- documenten ---------- */
@@ -744,7 +786,7 @@ function instellingen() {
       row('Documentenmap', set.root || 'Claude Docs', h('button.pill', { onclick: async () => { const r = await hub.pickRoot(); if (r) { set.root = r; docRel = ''; save('settings'); render(undefined, false); } } }, 'Wijzigen'))),
     h('div.card.pop', { style: '--d:1' }, h('h3', {}, 'Streamen'), row('Streammodus', 'Verbergt Nexkern en je privémappen', sw(set.streamMode, (v) => streamMode(v), 'Streammodus')), row('Automatisch als je live gaat', 'De hub kijkt elke minuut of je live bent', sw(set.autoStreamMode, (v) => { set.autoStreamMode = v; save('settings'); }, 'Automatisch')), row('Onzichtbaar voor OBS', 'De hele hub valt weg uit opnames en streams', sw(set.hideFromCapture, (v) => { set.hideFromCapture = v; hub.capture(v); save('settings'); }, 'Onzichtbaar voor OBS')),
       h('div.set', { style: 'display:block' }, h('div', { style: 'font-weight:600;margin-bottom:.4rem' }, 'Privémappen'), h('input.in', { 'aria-label': 'Privémappen', value: (set.privateFolders || []).join(', '), onchange: (e) => { set.privateFolders = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); save('settings'); } }))),
-    h('div.card.pop', { style: '--d:2' }, h('h3', {}, 'Kanalen'), row('Twitch', 'Voor je status, volgers en streamcijfers', text('twitch', '13rem', () => { set.twitch = set.twitch.toLowerCase(); chat.set(set.twitch); pull(true); })), row('Twitch-koppeling', linked ? 'Gekoppeld, alleen lezen' : 'Nodig voor clips, subs en nieuwe volgers', linked ? h('button.pill', { onclick: async () => { await hub.unlink(); linked = false; toast('Twitch is ontkoppeld'); render(undefined, false); } }, 'Ontkoppelen') : h('button.pill.w', { onclick: linkTwitch }, 'Koppelen')), row('YouTube-kanaal', 'Het kanaal-id, begint met UC', text('youtube', '17rem', () => pull(true))), row('Naam van dat kanaal', null, text('youtubeName')),
+    h('div.card.pop', { style: '--d:2' }, h('h3', {}, 'Kanalen'), row('Twitch', 'Voor je status, volgers en streamcijfers', text('twitch', '13rem', () => { set.twitch = set.twitch.toLowerCase(); chat.set(set.twitch); pull(true); })), row('Twitch-koppeling', linked ? 'Gekoppeld, alleen lezen' : 'Nodig voor clips, subs en nieuwe volgers', linked ? h('button.pill', { onclick: async () => { await hub.unlink(); linked = false; toast('Twitch is ontkoppeld'); render(undefined, false); } }, 'Ontkoppelen') : h('button.pill.w', { onclick: linkTwitch }, 'Koppelen')), row('Gmail', mail.on ? `${mail.email}, alleen lezen` : 'Je belangrijkste mails in de hub', mail.on ? h('button.pill', { onclick: async () => { await hub.mail.unlink(); mail = await hub.mail.state(); toast('Gmail is ontkoppeld'); render(undefined, false); } }, 'Ontkoppelen') : h('button.pill.w', { onclick: linkMail }, 'Koppelen')), row('YouTube-kanaal', 'Het kanaal-id, begint met UC', text('youtube', '17rem', () => pull(true))), row('Naam van dat kanaal', null, text('youtubeName')),
       null),
     prepCard(3),
     h('div.card.pop', { style: '--d:4' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'display:flex;flex-direction:column;gap:.7rem;margin-top:.7rem' }, h('div', {}, 'Je gegevens staan op je eigen pc, in Claude Docs, map Fabiannn Hub, data. Koppel je je iPhone, dan staan ze ook online achter je eigen login. Claude kan daar ook ideeën en statussen voor je bijwerken, en dat zie je meteen in de hub.'), h('div', {}, 'YouTube- en Twitch-cijfers zijn openbaar en verversen vanzelf. Zonder Twitch-koppeling komen volgers en livestatus via decapi.me.'), h('div', {}, 'Sneltoetsen: Ctrl K om te zoeken, Ctrl 1 tot 9 om te wisselen, F11 voor volledig scherm.')))) };
@@ -800,7 +842,9 @@ async function pull(force) {
   wasLive = live;
   if (JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]) !== old && !$('#layer').children.length) refresh('overzicht', 'youtube', 'streams', 'ideeen'); else if (live && !$('#layer').children.length) refresh('overzicht', 'streams'); else chrome();
 }
-hub.onData((name, value) => { if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input')) render(undefined, false); });
+hub.onData((name, value) => { if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (name === 'mail') { mail = { email: '', error: '', ...value }; if (page === 'mail' || page === 'vandaag') refresh(page); return; } if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input')) render(undefined, false); });
+hub.mail.onChange((m) => { mail = m; if (page === 'mail' && mailOpen) chrome(); else if (!$('#layer').children.length) refresh('mail', 'vandaag'); });
+hub.mail.onAuth(async (r) => { mail = await hub.mail.state(); closeLayer(); toast(r.ok ? 'Gmail is gekoppeld' : 'Koppelen lukte niet: ' + r.why); refresh('mail', 'vandaag', 'instellingen'); });
 hub.cloud.onChange((s) => { cloud = s; if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); });
 hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok ? 'Twitch is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (r.ok) { await pull(true); render(undefined, false); } });
 hub.onTray(() => { set.trayTold = true; save('settings'); });

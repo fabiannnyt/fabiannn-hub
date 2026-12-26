@@ -138,6 +138,11 @@ svg.i{width:1em;height:1em;fill:currentColor;display:block;flex:none}
 .slot{width:100%;text-align:left;gap:.8rem}.slot .tm{width:3rem;font-weight:640;flex:none}.slot .bar{width:.28rem;align-self:stretch;min-height:2rem;border-radius:1rem;flex:none}.slot.geweest{opacity:.45}.slot.nu{background:rgba(255,255,255,.1);border-radius:1rem;padding-left:.6rem;padding-right:.6rem}
 .prog{height:.4rem;border-radius:1rem;background:rgba(127,127,127,.25);margin:.7rem 0 .4rem;overflow:hidden}.prog i{display:block;height:100%;border-radius:1rem;background:linear-gradient(90deg,#37c274,#7be3a4);transition:width .5s var(--out)}
 
+.mailgrid{display:grid;grid-template-columns:23rem minmax(0,1fr);gap:.75rem;height:100%;min-height:26rem}.mlist,.mread{overflow:auto;min-height:0}.mread{display:flex;flex-direction:column}.mbody{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:1rem}
+.mail{width:100%;text-align:left;align-items:center}.mail .who,.mail .sub{font-weight:500}.mail.new .who,.mail.new .sub{font-weight:700}.mail.new .who::before{content:'';display:inline-block;width:.45rem;height:.45rem;border-radius:50%;background:#5aa7ff;margin-right:.4rem;vertical-align:.1em}.mail.cur{background:var(--hover)}.mail .sub{font-size:.86rem}
+.ava2{width:2.2rem;height:2.2rem;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:700;color:#fff;background:hsl(var(--h) 55% 45%)}
+.mframe{flex:1;width:100%;min-height:20rem;border:0;border-radius:1rem;background:#fff}.mtext{flex:1;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:400 .9rem/1.65 Inter;background:rgba(0,0,0,.18);border-radius:1rem;padding:1.1rem}
+
 /* lijsten */
 .task{display:flex;align-items:center;gap:.8rem;padding:.72rem .9rem;border-radius:1rem;background:var(--card2);transition:background .2s,opacity .3s;width:100%;text-align:left}.task:hover{background:var(--hover)}.task+.task{margin-top:.42rem}.task.done{opacity:.5}.task.done .t{text-decoration:line-through}
 .ck{width:1.45rem;height:1.45rem;border-radius:50%;border:2px solid rgba(255,255,255,.42);display:grid;place-items:center;font-size:.8rem;color:transparent;transition:.3s var(--spring);flex:none}.ck:hover{border-color:#fff;transform:scale(1.12)}.ck.on{background:#4fd08a;border-color:#4fd08a;color:#0c3a21;transform:scale(1.05)}
