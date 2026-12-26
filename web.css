@@ -58,3 +58,5 @@ input,textarea,select,.in{font-size:16px!important}
 .tg{height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 11.6rem)}.th .todos{max-height:9rem}.th:has(.loose){max-height:15rem;overflow:auto}
 .tg{padding-bottom:5.5rem}.hrs span{right:.3rem}
 select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem!important}
+#dock .d{width:2.72rem;height:2.72rem;font-size:1.3rem}.talk .say{min-height:8rem}.mbars{height:9.5rem;gap:.1rem}.mbars small{font-size:.6rem}
+#head>.seg:has(button:nth-of-type(3)){max-width:100%}.pbox{padding:2rem 1.6rem}.sheet footer{flex-wrap:wrap}

@@ -1,5 +1,7 @@
 import { $, h, svg, icon, nf, short, uid, pad, iso, dateNL, ago, countUp, big, type, lineChart, donut, toast, layer, closeLayer, sheet, segment, empty, reduced, motion } from './core.js';
 import { ChatCounter } from './chat.js';
+import { CATS, shiftMonth, monthOf, sums, series as months, byCat, cents, readBank } from './geld.js';
+import { mile, nextMile } from './miles.js';
 import { occurs, daysOf, weekdayOf, shiftDay } from './when.js';
 import { record, summary, facts, series, clipsOf, tally, clock, span, upMs, keepVideos, allStreams, METRICS, metric, readExport, moment } from './stats.js';
 
@@ -7,7 +9,7 @@ import { record, summary, facts, series, clipsOf, tally, clock, span, upMs, keep
 const PHONE = !!hub.phone;
 const S = await hub.all();
 S.cache ??= {}; S.settings ??= {}; S.nexkern ??= {};
-for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams']) S[k] ??= [];
+for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks']) S[k] ??= [];
 S.analyses ??= {}; S.nexkern.leads ??= []; S.nexkern.steps ??= [];
 let linked = await hub.linked(), cloud = await hub.cloud.state();
 const set = S.settings, chat = new ChatCounter(tally);
@@ -28,11 +30,11 @@ const PAGES = {
   streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], agenda: ['Agenda', 'calendar-blank', agenda],
   mail: ['Mail', 'envelope', mailPage],
   _2: null,
-  documenten: ['Documenten', 'folder', documenten], nexkern: ['Nexkern', 'briefcase', nexkern],
+  documenten: ['Documenten', 'folder', documenten], plank: ['Plank', 'archive', plank], nexkern: ['Nexkern', 'briefcase', nexkern], geld: ['Geld', 'wallet', geld],
   _3: 'end',
   instellingen: ['Instellingen', 'gear-six', instellingen],
 };
-const DOCK = [['overzicht', 'door-open', 'home', 'Overzicht'], '|', ['streams', 'twitch-logo', 'c-purple', 'Twitch'], ['agenda', 'calendar-blank', 'c-white', 'Agenda'], ['taken', 'check-square', 'c-orange', 'Taken'], ['youtube', 'youtube-logo', 'c-pink', 'YouTube'], ['ideeen', 'lightbulb', 'c-green', 'Ideeën'], ['documenten', 'folder', 'c-blue', 'Documenten'], '|', 'now', 'shield'];
+const DOCK = [['overzicht', 'door-open', 'home', 'Overzicht'], '|', ['streams', 'twitch-logo', 'c-purple', 'Twitch'], ['agenda', 'calendar-blank', 'c-white', 'Agenda'], ['taken', 'check-square', 'c-orange', 'Taken'], ['youtube', 'youtube-logo', 'c-pink', 'YouTube'], ['ideeen', 'lightbulb', 'c-green', 'Ideeën'], ['documenten', 'folder', 'c-blue', 'Documenten'], '|', 'talk', 'now', 'shield'];
 
 /* ---------- raamwerk ---------- */
 /** Taken van Nexkern en taken uit je mail zijn niet voor kijkers. */
@@ -49,6 +51,7 @@ function buildChrome() {
   $('#dock').append(...DOCK.map((d, i) => {
     const st = `--d:${i}`;
     if (d === '|') return h('span.sp', { style: st });
+    if (d === 'talk') return h('button.d.c-talk', { id: 'talk', style: st, 'data-l': 'Praat met Claude', 'aria-label': 'Praat met Claude', onclick: (e) => { hop(e.currentTarget); talk(); } }, icon('microphone'));
     if (d === 'now') return h('button', { id: 'now', style: st, onclick: () => go('streams') });
     if (d === 'shield') return h('button.d.c-black', { id: 'shield', style: st, 'data-l': 'Streammodus', 'aria-label': 'Streammodus', onclick: (e) => { hop(e.currentTarget); muteUntilOff = tw().live && set.streamMode; streamMode(!set.streamMode); } }, icon('eye'));
     return h('button.d', { class: d[2], 'data-p': d[0], 'data-l': d[3], 'aria-label': d[3], style: st, onclick: (e) => { hop(e.currentTarget); go(d[0]); } }, icon(d[1]), i === 0 && icon(d[1]));
@@ -62,7 +65,7 @@ function buildChrome() {
 /** Alle pagina's op de iPhone, omdat daar geen zijbalk past. */
 function moreMenu() {
   const it = (ic, c, t, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + c }, icon(ic)), h('span', {}, t));
-  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', nexkern: 'kern', projecten: 'teal' }[id] || 'black', p[0], () => go(id))),
+  layer(h('div.more', { role: 'dialog', 'aria-label': 'Menu' }, h('div.all', {}, Object.entries(PAGES).filter(([, p]) => Array.isArray(p)).map(([id, p]) => it(p[1], { streams: 'purple', youtube: 'pink', agenda: 'white', taken: 'orange', ideeen: 'green', documenten: 'blue', vandaag: 'red', mail: 'blue', nexkern: 'kern', projecten: 'teal', geld: 'green', plank: 'orange' }[id] || 'black', p[0], () => go(id))),
     it(set.theme === 'dark' ? 'sun' : 'moon', 'black', set.theme === 'dark' ? 'Licht' : 'Donker', theme), it(set.streamMode ? 'eye-slash' : 'eye', set.streamMode ? 'red' : 'black', 'Streammodus', () => streamMode(!set.streamMode)))));
 }
 const hop = (b) => { b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop'); };
@@ -91,7 +94,7 @@ function render(arg, fresh = true) {
   const p = PAGES[page], view = $('#view'), top = view.scrollTop;
   view.onscroll = null; cleanup?.(); cleanup = null;
   $('#head').classList.remove('leave'); view.classList.remove('leave');
-  motion.still = !fresh;
+  motion.still = !fresh; paintTheme();
   const { title = p[0], tools = [], body } = p[2](arg);
   const h1 = h('h1', { 'aria-label': title }, title);
   $('#head').replaceChildren(h('span.badge', {}, icon(p[1])), h1, h('span.grow'), ...tools.filter(Boolean),
@@ -119,7 +122,7 @@ async function theme(e) {
 }
 function streamMode(on, quiet) {
   set.streamMode = on; mailOpen = null; hub.set('settings', set).then(async () => { mail = await hub.mail.state(); mailAll = null; mailKind = 'belangrijk'; render(undefined, false); });
-  if (!quiet) toast(on ? 'Streammodus aan: Nexkern en privémappen zijn verborgen' : 'Streammodus uit: alles is weer zichtbaar');
+  if (!quiet) toast(on ? 'Streammodus aan: Nexkern, geld, mail en privémappen zijn verborgen' : 'Streammodus uit: alles is weer zichtbaar');
 }
 
 /* ---------- agenda-hulp ---------- */
@@ -282,7 +285,7 @@ function menu(e, items) {
   const r = e.currentTarget.getBoundingClientRect(), m = h('div.menu', { style: `top:${r.bottom + 10}px;right:${Math.max(16, innerWidth - r.right - 40)}px` }, items); layer(m); m.querySelector('button')?.focus();
 }
 const mi = (ic, color, t, s, run) => h('button', { onclick: () => { closeLayer(); run(); } }, h('span.ic', { class: 'c-' + color }, icon(ic)), h('span.grow', {}, h('div', { style: 'font-weight:600' }, t), s && h('div.dim', { style: 'font-size:.75rem' }, s)));
-const addMenu = (e) => menu(e, [mi('lightbulb', 'green', 'Idee', 'Voor een video, TikTok of stream', () => editIdea()), mi('check-square', 'orange', 'Taak', null, () => editTask()), mi('calendar-blank', 'white', 'Inplannen', 'Stream, upload of afspraak', () => editEvent()), mi('briefcase', 'kern', 'Lead', 'Nieuw bedrijf voor Nexkern', () => editLead()), mi('kanban', 'blue', 'Project', null, () => editProject())]);
+const addMenu = (e) => menu(e, [mi('lightbulb', 'green', 'Idee', 'Voor een video, TikTok of stream', () => editIdea()), mi('check-square', 'orange', 'Taak', null, () => editTask()), mi('calendar-blank', 'white', 'Inplannen', 'Stream, upload of afspraak', () => editEvent()), mi('briefcase', 'kern', 'Lead', 'Nieuw bedrijf voor Nexkern', () => editLead()), mi('kanban', 'blue', 'Project', null, () => editProject()), mi('microphone', 'black', 'Inspreken', 'Idee, taak of wens voor Claude', talk)]);
 function notices(e) {
   const l = waiting(), due = openTasks().filter((t) => t.due && t.due <= TODAY());
   const items = [tw().live && mi('broadcast', 'red', 'Je bent live', tw().uptime, () => go('streams')), ...due.map((t) => mi('flag', 'orange', t.title, 'Deadline ' + dayName(t.due), () => go('taken'))), ...followUps().map((x) => mi('briefcase', 'kern', x.name, x.next || 'Opvolgen', () => editLead(x))), ...l.map((p) => mi(p.icon, p.color, p.name, p.next, () => editProject(p)))].filter(Boolean);
@@ -680,7 +683,9 @@ function previewPhone(f) {
     if (view) b.replaceChildren(view); else what.textContent = 'Klaar. Tik op Openen of bewaren.';
     if (navigator.canShare?.({ files: [file] })) foot.append(h('button.pill.w', { onclick: () => navigator.share({ files: [file] }).catch(() => {}) }, 'Openen of bewaren')); else foot.append(h('a.pill.w', { href: src, download: n }, 'Bewaren'));
   }).catch((e) => (what.textContent = e.message));
+  foot.append(shelfBtn(f));
 }
+const shelfBtn = (f) => h('button.pill', { onclick: (e) => { const b = e.currentTarget; if (onShelf(f.rel)) { S.shelf = S.shelf.filter((x) => x.id !== relId(f.rel)); save('shelf'); } else toShelf([f.rel], true); refresh('plank'); b.replaceChildren(icon('archive'), onShelf(f.rel) ? 'Van je plank' : 'Op je plank'); } }, icon('archive'), onShelf(f.rel) ? 'Van je plank' : 'Op je plank');
 function preview(f) {
   if (PHONE) return previewPhone(f);
   const n = f.name, b = h('div.body'), [ic, c] = kind(n);
@@ -689,8 +694,8 @@ function preview(f) {
   else if (/\.(mp3|wav|m4a|ogg)$/i.test(n)) b.append(h('audio', { src: docUrl(f.rel), controls: true, style: 'width:100%' }));
   else if (/\.(md|txt|csv|yml|yaml|json|html|css|js|java|py|bat|xml)$/i.test(n)) { const p = h('pre.sel', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;font:400 .8rem/1.6 Inter;background:rgba(0,0,0,.18);border-radius:1rem;padding:1rem' }, 'Laden'); b.append(p); hub.text(f.rel).then((t) => (p.textContent = t)).catch(fail); }
   else b.append(h('div.empty', { style: 'height:12rem' }, h('span.ic', { class: 'c-' + c, style: 'width:4.5rem;height:4.5rem;font-size:2.2rem' }, icon(ic))));
-  b.append(h('div.dim.sel', { style: 'font-size:.78rem' }, `${f.rel} (${size(f.size)}, ${ago(f.time)})`));
-  layer(h('div.sheet', { role: 'dialog', 'aria-label': n, style: 'width:min(38rem,92vw)' }, h('header', {}, h('span.cut', {}, n), h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), b, h('footer', {}, h('button.pill.w', { onclick: () => hub.open(f.rel).then((r) => r === 'shown' && toast('Programma gevonden in Verkenner')).catch(fail) }, 'Openen'), h('button.pill', { onclick: () => hub.reveal(f.rel).catch(fail) }, 'Toon in map'))));
+  b.append(h('div.dim.sel', { style: 'font-size:.78rem' }, `${f.rel}${f.time ? ` (${size(f.size)}, ${ago(f.time)})` : ''}`));
+  layer(h('div.sheet', { role: 'dialog', 'aria-label': n, style: 'width:min(38rem,92vw)' }, h('header', {}, h('span.cut', {}, n), h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), b, h('footer', {}, h('button.pill.w', { onclick: () => hub.open(f.rel).then((r) => r === 'shown' && toast('Programma gevonden in Verkenner')).catch(fail) }, 'Openen'), h('button.pill', { onclick: () => hub.reveal(f.rel).catch(fail) }, 'Toon in map'), h('span.grow'), shelfBtn(f))));
 }
 
 /* ---------- Nexkern ---------- */
@@ -724,7 +729,7 @@ function editLead(lead) {
 function nexkern(arg) {
   if (set.streamMode) return { body: h('div', { style: 'height:100%;display:grid;place-items:center' }, h('div', { style: 'width:26rem' }, locked('Nexkern'))) };
   if (arg?.tab) nxTab = arg.tab;
-  return { tools: [segment([['bedrijf', 'Bedrijf'], ['crm', 'CRM']], nxTab, (x) => { nxTab = x; render(undefined, false); }), h('button.pill.w', { onclick: () => editLead() }, icon('plus'), 'Nieuwe lead')], body: nxTab === 'crm' ? crm() : company() };
+  return { tools: [segment([['bedrijf', 'Bedrijf'], ['crm', 'CRM'], ['geld', 'Geld']], nxTab, (x) => { nxTab = x; render(undefined, false); }), nxTab === 'geld' ? h('button.pill.w', { onclick: () => editMoney(null, 'nexkern', 'in') }, icon('plus'), 'Toevoegen') : h('button.pill.w', { onclick: () => editLead() }, icon('plus'), 'Nieuwe lead')], body: nxTab === 'crm' ? crm() : nxTab === 'geld' ? moneyBody('nexkern') : company() };
 }
 function crm() {
   const L = S.nexkern.leads, open = L.filter(isOpen), won = L.filter((l) => l.stage === 'klant'), lost = L.filter((l) => l.stage === 'verloren'), sum = (l, k) => l.reduce((a, x) => a + num(x[k]), 0), due = followUps(), closed = won.length + lost.length;
@@ -755,13 +760,168 @@ function company() {
     h('div.row', { style: 'margin-top:.8rem;flex-wrap:wrap' }, (N.links || []).map((l) => h('button.pill', { onclick: () => web(l.url) }, l.label, icon('arrow-up-right'))))];
 }
 
+/* ---------- praat met Claude ---------- */
+const plain = (e) => String(e?.message || e).replace(/^.*Error: /, '');
+let talkTo = 'idee', talkType = 'youtube', talkArea = 'content', talkDraft = '';
+/** Eerste zin wordt de titel, de rest komt bij de notities. */
+const splitIdea = (t) => { t = t.trim().replace(/\s+\n/g, '\n'); const m = /^(.{3,90}?[.!?])(?=\s|$)|^([^\n]{1,90})(?=\n|$)/.exec(t); let title = m ? m[0] : t.slice(0, 80).replace(/\s+\S*$/, ''); const note = t.slice(title.length).trim(); title = title.replace(/[.\s]+$/, '').trim() || t.slice(0, 80); return { title: title[0].toUpperCase() + title.slice(1), note }; };
+/** Eén plek om te typen of in te spreken: een idee, een taak of een wens voor Claude. */
+function talk() {
+  const box = h('textarea.in.say', { 'aria-label': 'Wat wil je kwijt?', placeholder: 'Zeg of typ het maar', oninput: () => (talkDraft = box.value) }), more = h('div'), foot = h('footer'); box.value = talkDraft; let linkedTo = null, ears = null;
+  const pills = (label, cur, opts, pick) => h('div.f', {}, h('label', {}, label), h('div.opts', {}, opts.map(([v, t]) => h('button', { class: v === cur ? 'on' : '', onclick: () => { pick(v); paint(); } }, t))));
+  const mic = PHONE && (globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition), dot = mic && h('button.mic', { 'aria-label': 'Inspreken', onclick: () => listen() }, icon('microphone')), tip = h('div.dim', { style: 'font-size:.8rem' }, DICT);
+  function listen() {
+    if (ears) return ears.stop();
+    const start = box.value ? box.value.trimEnd() + ' ' : ''; ears = new mic(); ears.lang = 'nl-NL'; ears.continuous = true; ears.interimResults = true;
+    ears.onresult = (e) => { box.value = start + [...e.results].map((r) => r[0].transcript).join(''); talkDraft = box.value; }; ears.onerror = (e) => { if (e.error !== 'aborted' && e.error !== 'no-speech') { tip.textContent = 'Dat lukt hier niet. ' + DICT; dot.remove(); } }; ears.onend = () => { ears = null; dot.classList.remove('on'); };
+    try { ears.start(); dot.classList.add('on'); } catch { ears = null; }
+  }
+  const done = (text, undo) => { ears?.abort(); talkDraft = ''; closeLayer(); toast(text, undo && { label: 'Ongedaan maken', run: undo }); };
+  const ok = async (e) => {
+    const t = box.value.trim(); if (!t) { box.focus(); return toast('Zeg of typ eerst iets'); } const b = foot.querySelector('.w'), id = uid();
+    if (talkTo === 'claude') {
+      b.disabled = true; try { await hub.wens({ op: 'send', text: t }); } catch (x) { b.disabled = false; return toast(plain(x)); }
+      S.asks = [{ id, text: t, at: Date.now() }, ...S.asks].slice(0, 30); save('asks'); return done('Je wens is onderweg naar Claude. Het antwoord komt in je project.');
+    }
+    const { title, note } = splitIdea(t), coll = talkTo === 'idee' ? 'ideas' : 'tasks', re = () => { save(coll); refresh('ideeen', 'taken', 'overzicht', 'nexkern', 'agenda', 'vandaag'); };
+    S[coll].unshift(talkTo === 'idee' ? { id, title, type: talkType, stage: 'idee', note, date: '' } : { id, title, area: talkArea, due: '', note, done: false }); re(); done(talkTo === 'idee' ? 'Je idee staat op het bord' : 'Je taak staat erop', () => { S[coll] = S[coll].filter((x) => x.id !== id); re(); });
+  };
+  const paint = () => {
+    more.replaceChildren(...(talkTo === 'idee' ? [pills('Voor', talkType, Object.entries(TYPES).map(([k, v]) => [k, v[0]]), (v) => (talkType = v))] : talkTo === 'taak' ? [set.streamMode ? h('div') : pills('Bij', talkArea, [['content', 'Content'], ['nexkern', 'Nexkern']], (v) => (talkArea = v))]
+      : [linkedTo === false ? h('div.card', {}, h('b', {}, 'Koppel Claude één keer'), h('div.dim', { style: 'margin:.4rem 0 .8rem' }, 'Daarna gaat je wens meteen naar je project. Je ideeën en taken werken nu al.'), h('button.pill.w', { onclick: linkClaude }, 'Koppelen'))
+        : linkedTo === true ? h('div.dim', { style: 'font-size:.8rem' }, 'Claude gaat er meteen mee aan de slag in je project. Elke wens gebruikt wat van je Claude-tegoed.') : h('div.dim', {}, linkedTo === null ? 'Even kijken of Claude gekoppeld is' : linkedTo),
+        !set.streamMode && S.asks.length > 0 && h('div', {}, h('div.sec', {}, 'Eerder gestuurd'), S.asks.slice(0, 4).map((a) => h('div.line', {}, h('div.grow', {}, h('div.cut', { style: 'font-weight:570' }, a.text), h('div.s', {}, ago(a.at))))))].filter(Boolean)));
+    foot.replaceChildren(h('button.pill.w', { disabled: talkTo === 'claude' && linkedTo !== true, onclick: ok }, icon(talkTo === 'claude' ? 'sparkle' : 'check'), { idee: 'Bewaar idee', taak: 'Bewaar taak', claude: 'Stuur naar Claude' }[talkTo]), h('button.pill', { onclick: () => { ears?.abort(); closeLayer(); } }, 'Annuleren'));
+  };
+  const look = () => hub.wens({ op: 'state' }).then((r) => (linkedTo = r.on), (e) => (linkedTo = /fetch|ERR_|Load failed/i.test(e.message) ? 'Geen verbinding met internet' : plain(e))).then(paint);
+  layer(h('div.sheet.talk', { role: 'dialog', 'aria-label': 'Vertel het maar', onkeydown: (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); if (!foot.querySelector('.w').disabled) ok(); } } }, h('header', {}, 'Vertel het maar', h('button.rb', { 'aria-label': 'Sluiten', onclick: () => { ears?.abort(); closeLayer(); } }, icon('x'))),
+    h('div.body', {}, segment([['idee', 'Idee'], ['taak', 'Taak'], ['claude', 'Voor Claude']], talkTo, (v) => { talkTo = v; paint(); box.focus(); }), h('div.saybox', {}, box, dot), tip, more), foot));
+  paint(); look(); box.focus();
+}
+/** De sleutel gaat rechtstreeks naar je eigen server en komt nooit terug naar de app. */
+function linkClaude() {
+  const step = (n, ...k) => h('div', { style: 'display:flex;gap:.8rem' }, h('span.ic.c-black', { style: 'width:1.7rem;height:1.7rem;font-size:.8rem;font-weight:700' }, n), h('div.grow', { style: 'line-height:1.5' }, ...k)), B = (t) => h('b', {}, t);
+  sheet({ title: 'Claude koppelen', value: { url: '', key: '' }, fields: [{ key: 'url', label: 'Fire URL', ph: 'https://api.anthropic.com/…/fire' }, { key: 'key', label: 'Token', kind: 'password', ph: 'sk-ant-oat01-…' }],
+    extra: h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.dim', {}, 'Eénmalig, een paar minuten. Het makkelijkst op je pc.'), step(1, h('button.pill.sm', { onclick: () => web('https://claude.ai/code/routines') }, 'Open je taken bij Claude', icon('arrow-up-right'))), step(2, 'Open ', B('Wens uit de Fabiannn Hub'), ' en kies in het menu naast de naam ', B('Edit'), '.'), step(3, 'Klik bij Trigger op het plusje en kies ', B('API'), '. Kopieer de ', B('Fire URL'), ' en plak hem hierboven.'), step(4, 'Klik op ', B('Generate token'), ', kopieer de token en plak hem ook hierboven. Je ziet hem maar één keer.'), h('div.dim', { style: 'font-size:.8rem' }, 'Deel de token met niemand, ook niet in een chat. Met deze token kan de hub alleen deze ene taak starten.')),
+    save: async (v) => { try { await hub.wens({ op: 'link', url: v.url.trim(), key: v.key.trim() }); toast('Claude is gekoppeld'); talkTo = 'claude'; if (page === 'instellingen') render(undefined, false); talk(); } catch (e) { toast(plain(e)); linkClaude(); } } });
+}
+
+/* ---------- geld ---------- */
+const eur = (c) => (c < 0 ? '-' : '') + '€\u00a0' + (Math.abs(c) / 100).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), eur0 = (c) => (Math.round(c / 100) < 0 ? '-' : '') + '€\u00a0' + nf(Math.abs(c / 100));
+const monthNL = (ym, o = { month: 'long', year: 'numeric' }) => new Date(ym + '-01T00:00').toLocaleDateString('nl-NL', o), PIE = ['#ff8a5c', '#ffb340', '#a97bff', '#5aa7ff', '#4fd08a', '#ff5f8f'];
+let mMonth = null, mAll = false;
+const reMoney = () => { save('money'); refresh('geld', 'nexkern'); };
+function editMoney(r, book, kind = 'uit') {
+  const isNew = !r?.id, was = isNew ? null : S.money.find((x) => x.id === r.id), b = r?.book || book, C = CATS[b];
+  const v0 = { amount: r?.amount == null ? '' : typeof r.amount === 'number' ? (r.amount / 100).toFixed(2).replace('.', ',') : r.amount, kind: r?.kind || kind, title: r?.title || '', catIn: r?.catIn || (r?.kind === 'in' && r.cat) || C.in[0], catUit: r?.catUit || (r?.kind === 'uit' && r.cat) || C.uit[0], date: r?.date || TODAY(), monthly: !!r?.monthly, until: r?.until || '', open: !!r?.open };
+  const saldo = v0.kind === 'saldo', yes = [[false, 'Nee'], [true, 'Ja']];
+  sheet({ title: saldo ? 'Rekening of spaarpot' : isNew ? 'Bedrag toevoegen' : 'Bedrag', value: v0, fields: saldo ? [{ key: 'amount', label: 'Saldo in euro', ph: '0,00' }, { key: 'title', label: 'Naam', ph: 'Bijvoorbeeld: betaalrekening' }, { key: 'date', label: 'Stand van', kind: 'date' }]
+    : [{ key: 'amount', label: 'Bedrag in euro', ph: '0,00' }, { key: 'kind', label: 'Soort', kind: 'opts', options: [['uit', 'Uit'], ['in', 'Binnen']] }, { key: 'catIn', label: 'Categorie', kind: 'opts', options: C.in.map((c) => [c, c]), when: (v) => v.kind === 'in' }, { key: 'catUit', label: 'Categorie', kind: 'opts', options: C.uit.map((c) => [c, c]), when: (v) => v.kind === 'uit' }, { key: 'title', label: 'Omschrijving', ph: 'Mag leeg blijven' }, { key: 'date', label: 'Datum', kind: 'date' }, { key: 'monthly', label: 'Elke maand', kind: 'opts', options: yes }, { key: 'until', label: 'Tot en met, leeg is doorlopend', kind: 'date', when: (v) => v.monthly }, ...(b === 'nexkern' ? [{ key: 'open', label: 'Nog niet betaald', kind: 'opts', options: yes, when: (v) => v.kind === 'in' && !v.monthly }] : [])],
+    save: (v) => {
+      let n = cents(v.amount); if (n == null || (!saldo && !n)) { toast('Vul een bedrag in, bijvoorbeeld 12,50'); return editMoney({ ...v, id: r?.id, book: b }); } if (!saldo) n = Math.abs(n);
+      const cat = v.kind === 'in' ? v.catIn : v.catUit, x = saldo ? { book: b, kind: 'saldo', amount: n, title: v.title.trim() || 'Rekening', date: v.date || TODAY() } : { book: b, kind: v.kind, amount: n, cat, title: v.title.trim(), date: v.date || TODAY(), monthly: v.monthly, until: v.monthly ? v.until : '', open: v.kind === 'in' && !v.monthly && v.open };
+      put('money', r?.id || uid(), x); if (!saldo && !x.monthly) mMonth = x.date.slice(0, 7); reMoney(); toast(isNew ? 'Toegevoegd' : 'Opgeslagen');
+    }, remove: was ? () => { const at = S.money.indexOf(was); if (at < 0) return; S.money.splice(at, 1); reMoney(); toast(was.monthly ? 'Weg uit alle maanden' : 'Verwijderd', { label: 'Ongedaan maken', run: () => { S.money.splice(at, 0, was); reMoney(); } }); } : null });
+}
+/** Een bestand van je bank, Twitch of YouTube. Je ziet eerst wat erin staat. */
+async function loadMoney(book) {
+  let r; try { const text = await hub.pickCsv('Kies een CSV-export van je bank'); if (!text) return; r = readBank(text, book); } catch (e) { return toast(plain(e)); }
+  const have = new Set(S.money.map((x) => x.id)), fresh = r.items.filter((x) => !have.has(x.id)), s = sums(fresh), dates = r.items.map((x) => x.date).sort(), d = (x) => dateNL(x + 'T00:00', { day: 'numeric', month: 'short', year: 'numeric' }), one = (l, n) => h('div.set', {}, h('span.grow.dim', {}, l), h('b.num', {}, n));
+  layer(h('div.sheet', { role: 'dialog', 'aria-label': 'Bestand inladen' }, h('header', {}, 'Klopt dit?', h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), h('div.body', {}, h('div', {}, one('Komt bij', book === 'prive' ? 'Privé' : 'Nexkern'), one('Periode', `${d(dates[0])} tot ${d(dates.at(-1))}`), one('Nieuwe regels', nf(fresh.length)), fresh.length < r.items.length && one('Had je al', nf(r.items.length - fresh.length)), r.skipped > 0 && one('Overgeslagen', nf(r.skipped)), one('Binnen', eur(s.in)), one('Uit', eur(s.uit))), h('div.dim', { style: 'font-size:.8rem' }, 'De categorie is een gok op basis van de naam. Tik later op een regel om hem aan te passen. Overboekingen tussen je eigen rekeningen tellen mee tot je ze weghaalt.')),
+    h('footer', {}, h('button.pill.w', { disabled: !fresh.length, onclick: () => { closeLayer(); S.money.push(...fresh); mMonth = fresh.map((x) => x.date).sort().at(-1).slice(0, 7); reMoney(); const ids = new Set(fresh.map((x) => x.id)); toast(`${nf(fresh.length)} regels toegevoegd`, { label: 'Ongedaan maken', run: () => { S.money = S.money.filter((x) => !ids.has(x.id)); reMoney(); } }); } }, fresh.length ? 'Toevoegen' : 'Je had alles al'), h('button.pill', { onclick: closeLayer }, 'Annuleren'))));
+}
+/** Eén boek per keer. Privé en Nexkern worden nergens bij elkaar opgeteld. */
+function moneyBody(book) {
+  const now = TODAY().slice(0, 7); mMonth ??= now; const L = S.money.filter((x) => x.book === book), l = monthOf(L, book, mMonth), s = sums(l), prev = sums(monthOf(L, book, shiftMonth(mMonth, -1))), pots = L.filter((x) => x.kind === 'saldo'), re = (v) => { mMonth = v; mAll = false; render(undefined, false); };
+  const bills = L.filter((x) => x.open).sort((a, b) => a.date.localeCompare(b.date)), year = mMonth.slice(0, 4), yr = [...Array(12)].flatMap((_, i) => monthOf(L, book, `${year}-${pad(i + 1)}`)), src = byCat(yr, 'in'), out = byCat(l, 'uit');
+  const step = h('div.row', { style: 'margin-bottom:.75rem' }, h('button.rb', { 'aria-label': 'Vorige maand', onclick: () => re(shiftMonth(mMonth, -1)) }, icon('caret-left')), h('b', { style: `font-size:1.05rem;min-width:${PHONE ? 7.9 : 9.5}rem;text-align:center` }, monthNL(mMonth)), h('button.rb', { 'aria-label': 'Volgende maand', onclick: () => re(shiftMonth(mMonth, 1)) }, icon('caret-right')), mMonth !== now && h('button.pill.sm', { onclick: () => re(now) }, 'Deze maand'), h('span.grow'), h('button.pill.sm', { onclick: () => loadMoney(book) }, icon('receipt'), PHONE ? 'Bestand' : 'Bestand inladen'));
+  const vs = (a, b) => (b ? `vorige maand ${eur0(b)}` : 'deze maand');
+  const row = (r, i) => h('button.task.rise', { style: `--d:${Math.min(i, 14)}`, onclick: () => editMoney(L.find((x) => x.id === r.id)) }, h('span.ic', { class: r.kind === 'in' ? 'c-green' : 'c-black' }, icon(r.monthly ? 'arrow-clockwise' : r.kind === 'in' ? 'plus' : 'minus')), h('div.grow', {}, h('div.cut', { style: 'font-weight:600' }, r.title || r.cat), h('div.dim.cut', { style: 'font-size:.76rem' }, [dateNL(r.date + 'T00:00'), r.title && r.cat, r.monthly && 'elke maand', r.open && 'nog niet betaald'].filter(Boolean).join(', '))), h('b.num', { style: r.kind === 'in' ? 'color:#7be3a4' : '' }, (r.kind === 'in' ? '+' : '-') + eur(r.amount)));
+  const ser = months(L, book, mMonth > now ? mMonth : now), mx = Math.max(1, ...ser.flatMap((m) => [m.in, m.uit]));
+  const bars = h('div.mbars', {}, ser.map((m, i) => h('button', { class: m.ym === mMonth ? 'on' : '', title: `${monthNL(m.ym)}: ${eur0(m.in)} binnen, ${eur0(m.uit)} uit`, 'aria-label': `${monthNL(m.ym)}: ${eur0(m.in)} binnen, ${eur0(m.uit)} uit`, onclick: () => re(m.ym) }, h('span', {}, h('i', { style: `--d:${i};height:${(m.in / mx) * 100}%;background:#4fd08a` }), h('i', { style: `--d:${i};height:${(m.uit / mx) * 100}%;background:#ff8a5c` })), h('small', {}, monthNL(m.ym, { month: 'short' }).replace('.', '')))));
+  const legend = (parts, tot) => h('div.grow', { style: 'display:flex;flex-direction:column;gap:.5rem;font-size:.8rem' }, parts.map(([c, v, k]) => h('div.row', {}, h('span.dot', { style: `--c:${k}` }), h('span.grow.cut', {}, c), h('b.num', {}, eur0(v)))));
+  const pie = [...out.slice(0, 5), ...(out.length > 5 ? [['Rest', out.slice(5).reduce((a, x) => a + x[1], 0)]] : [])].map(([c, v], i) => [c, v, PIE[i]]);
+  const head = (t, btn) => h('div.row', { style: 'margin-bottom:.5rem' }, h('h3.grow', {}, t), btn);
+  if (!L.length) return [step, h('div.card', { style: 'min-height:20rem' }, h('div.empty', {}, icon('wallet'), h('b', {}, book === 'prive' ? 'Al je eigen geld op één plek' : 'Het geld van Nexkern, los van privé'), h('div', { style: 'max-width:26rem' }, book === 'prive' ? 'Laad een CSV-export van je bank in of vul zelf bedragen in, zoals je uitbetaling van Twitch of YouTube. Er is geen koppeling met je bank.' : 'Zet hier facturen en kosten in. Niets hiervan telt mee bij je privégeld.'), h('div.row', { style: 'margin-top:.8rem;flex-wrap:wrap;justify-content:center' }, h('button.pill.w', { onclick: () => editMoney(null, book, 'in') }, icon('plus'), 'Eerste bedrag'), h('button.pill', { onclick: () => loadMoney(book) }, 'Bestand inladen'))))];
+  return [step,
+    h('div.card.strip.pop', { style: 'grid-template-columns:repeat(4,1fr);margin-bottom:.75rem' }, st('Binnen', s.in, vs(s.in, prev.in), eur0), st('Uit', s.uit, vs(s.uit, prev.uit), eur0), st('Over', s.net, s.net < 0 ? 'meer uit dan binnen' : s.in ? `${Math.round((s.net / s.in) * 100)}% van wat binnenkwam` : 'deze maand', eur0), book === 'prive' ? st('Op je rekeningen', pots.length ? pots.reduce((a, x) => a + x.amount, 0) : '-', pots.length ? `${pots.length} ${pots.length === 1 ? 'rekening' : 'rekeningen'}` : 'nog niet ingevuld', eur0) : st('Nog te ontvangen', bills.reduce((a, x) => a + x.amount, 0), `${bills.length} open ${bills.length === 1 ? 'factuur' : 'facturen'}`, eur0)),
+    h('div.grid.g2', { style: 'align-items:start' }, h('div', { style: 'display:flex;flex-direction:column;gap:.75rem;min-width:0' },
+      h('div.card.pop', { style: '--d:1' }, head('Laatste 12 maanden', h('span.dim', { style: 'font-size:.75rem' }, 'groen binnen, oranje uit')), bars),
+      pie.length > 0 && h('div.card.pop', { style: '--d:2' }, head('Waar het heen ging'), h('div.row', { style: 'gap:1.2rem' }, donut(pie.map((p) => ({ value: p[1], color: p[2] })), [eur0(s.uit), 'uit']), legend(pie))),
+      src.length > 0 && h('div.card.pop', { style: '--d:3' }, head(`Binnen in ${year}`, h('b.num', {}, eur0(src.reduce((a, x) => a + x[1], 0)))), src.map(([c, v], i) => h('div', { style: 'padding:.35rem 0' }, h('div.row', { style: 'font-size:.8rem;margin-bottom:.25rem' }, h('span.grow', {}, c), h('b.num', {}, eur0(v))), h('div.bar', { style: 'background:rgba(127,127,127,.2)' }, h('i', { style: `--d:${i};width:${(v / src[0][1]) * 100}%;background:${{ Twitch: '#a97bff', YouTube: '#ff4d5e' }[c] || '#4fd08a'}` }))))),
+      h('div.card.pop', { style: '--d:4' }, head('Rekeningen en spaarpotten', h('button.pill.sm', { onclick: () => editMoney({ kind: 'saldo', book }) }, icon('plus'), 'Erbij')), pots.length ? pots.map((p) => h('button.line', { style: 'width:100%;text-align:left', onclick: () => editMoney(p) }, h('span.ic.c-teal', {}, icon('piggy-bank')), h('div.grow', {}, h('div.t', {}, p.title), h('div.s', {}, `stand van ${dateNL(p.date + 'T00:00')}`)), h('b.num', {}, eur(p.amount)))) : h('div.dim', { style: 'font-size:.8rem' }, 'Vul zelf je saldo in. Dat past zich niet vanzelf aan.'))),
+    h('div', { style: 'display:flex;flex-direction:column;gap:.75rem;min-width:0' }, bills.length > 0 && h('div.card.ora.pop', { style: '--d:1' }, h('h3', { style: 'margin-bottom:.4rem' }, 'Open facturen'), bills.map((r) => h('div.line', {}, h('button.ck', { style: 'border-color:rgba(58,28,2,.5)', 'aria-label': 'Betaald', title: 'Betaald', onclick: () => { const was = r.date; put('money', r.id, { open: false, date: TODAY() }); reMoney(); toast('Betaald, telt vanaf vandaag mee', { label: 'Ongedaan maken', run: () => { put('money', r.id, { open: true, date: was }); reMoney(); } }); } }, icon('check')), h('button.grow', { style: 'text-align:left', onclick: () => editMoney(r) }, h('div.t.cut', {}, r.title || r.cat), h('div', { style: 'font-size:.76rem;opacity:.8' }, dateNL(r.date + 'T00:00'))), h('b.num', {}, eur(r.amount))))),
+      h('div.card.pop', { style: '--d:2' }, head(monthNL(mMonth, { month: 'long' })[0].toUpperCase() + monthNL(mMonth, { month: 'long' }).slice(1), h('span.dim.num', {}, `${l.length} ${l.length === 1 ? 'regel' : 'regels'}`)), l.length ? (mAll ? l : l.slice(0, 25)).map(row) : h('div.dim', {}, 'Nog niets in deze maand.'), !mAll && l.length > 25 && h('button.add', { style: 'width:100%;margin-top:.5rem', onclick: () => { mAll = true; render(undefined, false); } }, `Alle ${l.length} tonen`))))];
+}
+function geld() {
+  if (set.streamMode) return { body: h('div', { style: 'height:100%;display:grid;place-items:center' }, h('div', { style: 'width:min(26rem,100%)' }, locked('Je geld'))) };
+  return { tools: [h('button.pill.w', { onclick: () => editMoney(null, 'prive') }, icon('plus'), 'Toevoegen')], body: moneyBody('prive') };
+}
+
+/* ---------- bestandenplank ---------- */
+const SHELF = [['Muziek en geluid', /\.(mp3|wav|m4a|ogg|flac)$/i], ['Plaatjes', /\.(png|jpe?g|webp|gif|svg|psd)$/i], ['Video en animatie', /\.(mp4|mov|webm|mkv|blend|prproj)$/i], ['Overig', /./]];
+const relId = (rel) => { let a = 5381, b = 52711; for (const c of rel.replace(/\\/g, '/').toLowerCase()) { a = (a * 33) ^ c.charCodeAt(0); b = (b * 31) ^ c.charCodeAt(0); } return `s-${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`; }, slash = (r) => r.replace(/\\/g, '/');
+const onShelf = (rel) => S.shelf.some((x) => x.id === relId(rel));
+function toShelf(rels, quiet) {
+  const add = [...new Set(rels.filter(Boolean).map(slash))].filter((r) => !onShelf(r)).map((rel) => ({ id: relId(rel), rel })); if (!add.length) return quiet || toast('Dat staat er al op'); S.shelf = [...S.shelf, ...add]; save('shelf'); refresh('plank');
+  if (!quiet) toast(add.length === 1 ? 'Staat op je plank' : `${add.length} bestanden op je plank`, { label: 'Ongedaan maken', run: () => { S.shelf = S.shelf.filter((x) => !add.includes(x)); save('shelf'); refresh('plank'); } });
+}
+const fromPc = (l) => { if (l.some((x) => !x)) toast('Alleen bestanden uit je map Claude Docs kunnen op de plank'); if (l.some(Boolean)) toShelf(l); };
+let shelfQ = '';
+function plank() {
+  const box = h('input', { placeholder: 'Zoek op je plank', 'aria-label': 'Zoek op je plank', value: shelfQ }), out = h('div'), file = (x) => ({ name: x.rel.split('/').pop(), rel: x.rel, size: 0, time: 0 });
+  const hush = (x) => set.streamMode && (set.privateFolders || []).some((p) => x.rel.toLowerCase().startsWith(p.toLowerCase() + '/'));
+  const tile = (x, i) => {
+    const f = file(x), [ic, c] = kind(f.name), pic = !PHONE && /\.(png|jpe?g|webp|gif)$/i.test(f.name);
+    return h('div.doc.rise', { style: `--d:${Math.min(i, 18)}`, 'data-id': x.id, title: x.rel, role: 'button', tabindex: 0, draggable: PHONE ? null : 'true', ondragstart: (e) => { e.preventDefault(); hub.dragOut(x.rel); }, onclick: () => preview(f), onkeydown: (e) => e.key === 'Enter' && preview(f) },
+      h('div.pv', {}, pic ? h('img', { src: docUrl(x.rel), alt: '', loading: 'lazy', draggable: 'false' }) : h('span.ic', { class: 'c-' + c, style: 'width:2.9rem;height:2.9rem;font-size:1.4rem' }, icon(ic))), h('div.row', { style: 'gap:.3rem' }, h('div.grow', {}, h('div.t.cut', {}, f.name.replace(/\.[^.]+$/, '')), h('div.faint.cut', { style: 'font-size:.71rem' }, x.rel.split('/').slice(-2, -1)[0] || 'Claude Docs')), h('button.faint', { 'aria-label': 'Van de plank halen', title: 'Van de plank halen', style: 'padding:.35rem', onclick: (e) => { e.stopPropagation(); const at = S.shelf.findIndex((y) => y.id === x.id); if (at < 0) return; S.shelf.splice(at, 1); save('shelf'); refresh('plank'); toast('Van de plank. Je bestand zelf blijft staan.', { label: 'Ongedaan maken', run: () => { S.shelf.splice(at, 0, x); save('shelf'); refresh('plank'); } }); } }, icon('x'))));
+  };
+  const fill = () => {
+    const l = S.shelf.filter((x) => !hush(x) && x.rel.toLowerCase().includes(shelfQ.toLowerCase())), g = SHELF.map(([n]) => [n, []]); for (const x of l) g[SHELF.findIndex((s) => s[1].test(x.rel))][1].push(x);
+    out.replaceChildren(...(l.length ? g.filter((x) => x[1].length).flatMap(([n, a]) => [h('div.sec', {}, n, h('span.faint', {}, a.length)), h('div.docs', {}, a.map(tile))]) : [empty('archive', shelfQ ? 'Niets gevonden' : 'Je plank is nog leeg', PHONE ? 'Open een bestand bij Documenten en tik op Op je plank.' : 'Sleep bestanden hierheen, of kies ze met de knop bovenaan.')]));
+    if (!PHONE && l.length) hub.missing(l.map((x) => x.rel)).then((gone) => { for (const x of l) if (gone.includes(x.rel)) { const t = out.querySelector(`[data-id="${x.id}"]`); if (t) { t.style.opacity = .45; t.querySelector('.faint').textContent = 'niet meer gevonden'; } } }).catch(() => {});
+  };
+  box.oninput = () => { shelfQ = box.value.trim(); fill(); }; fill();
+  const zone = h('div.zone', PHONE ? {} : { ondragover: (e) => { e.preventDefault(); zone.classList.add('over'); }, ondragleave: (e) => { if (!zone.contains(e.relatedTarget)) zone.classList.remove('over'); }, ondrop: (e) => { e.preventDefault(); zone.classList.remove('over'); if (e.dataTransfer.files.length) hub.relOf(e.dataTransfer.files).then(fromPc); } }, S.shelf.length > 8 && h('div.quick', {}, icon('magnifying-glass'), box), h('div.dim', { style: 'font-size:.8rem' }, PHONE ? 'Tik om te bekijken, te luisteren of te bewaren. Je pc moet daarvoor aanstaan.' : 'Sleep een bestand vanaf hier zo in Premiere, OBS of een map. Je origineel blijft altijd op zijn plek.'), h('div', { style: 'height:1rem' }), out);
+  return { tools: [PHONE ? h('button.pill', { onclick: () => go('documenten') }, 'Documenten') : h('button.pill.w', { onclick: () => hub.pickFiles().then(fromPc) }, icon('plus'), 'Bestand kiezen')], body: zone };
+}
+/** Eerste keer: vul de plank met wat er al in Claude Docs staat. */
+async function firstShelf() {
+  if (PHONE || set.shelfFilled || (cloud.on && cloud.status !== 'gelijk')) return; const l = await hub.shelfIdeas().catch(() => null); if (!l) return; set.shelfFilled = true; save('settings'); if (l.length) toShelf(l, true);
+}
+
+/* ---------- mijlpalen ---------- */
+const MILES = { tw: ['volgers', 'op Twitch', '#a97bff', () => tw().followers], yt: ['abonnees', 'op YouTube', '#ff4d5e', () => S.cache.youtube?.subs] };
+let partying = false;
+/** Viert een rond aantal één keer per apparaat. De eerste keer onthoudt hij alleen waar je staat. */
+function checkMiles() {
+  const was = set.miles || {}, next = { ...was }, won = [];
+  for (const [k, m] of Object.entries(MILES)) { const n = mile(m[3]()); if (!n) continue; if (was[k] && n > was[k]) won.push([k, n]); next[k] = Math.max(was[k] || 0, n); }
+  if (next.tw === was.tw && next.yt === was.yt) return; set.miles = next; save('settings');
+  if (won.length) { const [k, n] = won[0]; if (!PHONE) hub.notify(`${nf(n)} ${MILES[k][0]}!`, `Je hebt een mijlpaal gehaald ${MILES[k][1]}.`); const show = () => (document.visibilityState === 'visible' && !$('#layer').children.length ? party(k, n) : setTimeout(show, 4000)); show(); }
+}
+function party(k, n) {
+  if (partying) return; partying = true; const [what, where, color] = MILES[k], c = h('canvas'), num_ = h('div.pnum', {}, '0'), next = nextMile(n);
+  const bye = () => { if (!partying) return; partying = false; el.classList.add('bye'); setTimeout(() => el.remove(), 450); }, el = h('div.party', { role: 'dialog', 'aria-label': `${nf(n)} ${what} ${where}`, onclick: bye }, c, h('div.pbox', { style: `--c:${color}` }, h('span.ptro', {}, icon('trophy')), num_, h('div.pw', {}, `${what} ${where}`), next && h('div.dim', { style: 'margin-top:.4rem' }, `Op naar de ${nf(next)}`), h('button.pill.w', { style: 'margin:1.4rem auto 0', onclick: bye }, 'Lekker!')));
+  document.body.append(el); countUp(num_, n, nf, 1600); setTimeout(bye, 14000); if (reduced.matches) return;
+  const W = (c.width = innerWidth), H = (c.height = innerHeight), x = c.getContext('2d'), col = [color, '#fff', '#ffb340', '#ff5f8f', '#4fd08a'], P = []; let t0 = performance.now(), last = t0;
+  const burst = (px, py, a, q) => { for (let i = 0; i < q; i++) { const d = a + (Math.random() - .5) * 1.1, v = 500 + Math.random() * 900; P.push({ x: px, y: py, vx: Math.cos(d) * v, vy: Math.sin(d) * v, r: Math.random() * 6, s: 6 + Math.random() * 8, w: (Math.random() - .5) * 14, c: col[i % 5] }); } };
+  burst(0, H, -1.05, 110); burst(W, H, -2.1, 110); setTimeout(() => { burst(0, H, -1.2, 70); burst(W, H, -1.95, 70); }, 900);
+  const draw = (t) => { if (!el.isConnected) return; const dt = Math.min(.04, (t - last) / 1000); last = t; x.clearRect(0, 0, W, H); for (const p of P) { p.vy += 900 * dt; p.vx *= .985; p.vy *= .985; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.w * dt; if (p.y > H + 30) continue; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.scale(1, Math.cos(p.r * 1.7)); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * .66); x.restore(); } if (t - t0 < 7000) requestAnimationFrame(draw); else x.clearRect(0, 0, W, H); }; requestAnimationFrame(draw);
+}
+
+/* ---------- kanaalthema's ---------- */
+const THEMES = { ideeen: 'content', streams: 'content', youtube: 'content', plank: 'content', nexkern: 'nexkern' };
+const paintTheme = () => { const t = set.tint !== false && THEMES[page]; if (t) document.documentElement.dataset.kleur = t; else delete document.documentElement.dataset.kleur; };
+
 /* ---------- instellingen ---------- */
 /** Meldingen op de iPhone. De server stuurt ze, dus ook als de pc uitstaat en de app dicht is. */
 function pushCard(sw, row, d) {
   const P = hub.push, box = h('div'), pickOne = (key, label, opts) => h('select.in', { 'aria-label': label, style: 'width:9.5rem', onchange: async (e) => { const v = e.target.value; await P.prefs({ [key]: /^-?\d+$/.test(v) ? +v : v }).catch(() => toast('Opslaan lukte niet. Heb je internet?')); } }, opts.map(([v, t]) => h('option', { value: v, selected: v === P.now()[key] || null }, t)));
+  const timeOf = (key, label) => h('div.row', {}, P.now()[key] && h('input.in', { type: 'time', step: 300, 'aria-label': label + ', hoe laat', value: P.now()[key], style: 'width:6.6rem', onchange: (e) => e.target.value && P.prefs({ [key]: e.target.value }).catch(() => toast('Opslaan lukte niet. Heb je internet?')) }), sw(!!P.now()[key], (v) => P.prefs({ [key]: v ? '10:00' : '' }).catch(() => toast('Opslaan lukte niet. Heb je internet?')).then(paint), label));
   const paint = () => {
     const on = P.on(), t = sw(on, async (v) => { try { if (v) { await P.start(); toast('Meldingen staan aan'); } else { await P.stop(); toast('Meldingen staan uit'); } } catch (e) { toast(e.message); } paint(); }, 'Meldingen');
-    box.replaceChildren(row('Meldingen', P.why() || 'Ook als de app dicht is of je pc uitstaat', P.why() ? null : t), ...(on ? [row('Voor een stream', null, pickOne('stream', 'Voor een stream', [[120, '2 uur'], [60, '1 uur'], [30, '30 min'], [15, '15 min'], [-1, 'Uit']])), row('Voor andere afspraken', null, pickOne('other', 'Voor andere afspraken', [[60, '1 uur'], [30, '30 min'], [15, '15 min'], [5, '5 min'], [-1, 'Uit']])), row('Leads opvolgen', 'Op de dag zelf', pickOne('leads', 'Leads opvolgen', [['09:00', 'om 9:00'], ['10:00', 'om 10:00'], ['12:00', 'om 12:00'], ['', 'Uit']])), row('To-do van vandaag', null, pickOne('todo', 'To-do van vandaag', [['', 'Uit'], ['08:00', 'om 8:00'], ['09:00', 'om 9:00'], ['10:00', 'om 10:00'], ['12:00', 'om 12:00']])), h('button.pill', { style: 'margin-top:.7rem', onclick: () => P.test().then(() => toast('Testmelding verstuurd'), (e) => toast(e.message)) }, 'Stuur een testmelding')] : []));
+    box.replaceChildren(row('Meldingen', P.why() || 'Ook als de app dicht is of je pc uitstaat', P.why() ? null : t), ...(on ? [row('Voor een stream', null, pickOne('stream', 'Voor een stream', [[120, '2 uur'], [60, '1 uur'], [30, '30 min'], [15, '15 min'], [-1, 'Uit']])), row('Voor andere afspraken', null, pickOne('other', 'Voor andere afspraken', [[60, '1 uur'], [30, '30 min'], [15, '15 min'], [5, '5 min'], [-1, 'Uit']])), row('Leads opvolgen', 'Op de dag zelf', pickOne('leads', 'Leads opvolgen', [['09:00', 'om 9:00'], ['10:00', 'om 10:00'], ['12:00', 'om 12:00'], ['', 'Uit']])), row('Goedemorgen', 'Je agenda, taken en belangrijke mail', timeOf('morning', 'Goedemorgen')), row('Mijlpalen', 'Bij een rond aantal volgers of abonnees', sw(P.now().miles !== false, (v) => P.prefs({ miles: v }).catch(() => toast('Opslaan lukte niet. Heb je internet?')), 'Mijlpalen')), h('button.pill', { style: 'margin-top:.7rem', onclick: () => P.test().then(() => toast('Testmelding verstuurd'), (e) => toast(e.message)) }, 'Stuur een testmelding')] : []));
   };
   paint(); return h('div.card.pop', { style: `--d:${d}` }, h('h3', {}, 'Meldingen'), box);
 }
@@ -771,25 +931,31 @@ function prepCard(d) {
     quick('Toevoegen', (v) => { l.push({ id: uid(), title: v, before: 1 }); keep(); paint(); }));
   paint(); return h('div.card.pop', { style: `--d:${d}` }, h('h3', {}, 'Streamvoorbereiding'), h('div.dim', { style: 'font-size:.8rem;margin:.3rem 0 .5rem' }, 'Plan je een stream met voorbereiding, dan komen deze taken vanzelf op je to-dolijst, zoveel dagen van tevoren.'), box);
 }
+const extras = (sw, row) => {
+  const state = h('div.dim', { style: 'font-size:.77rem' }, 'Even kijken'), btn = h('button.pill', { onclick: linkClaude }, 'Koppelen');
+  hub.wens({ op: 'state' }).then((r) => { state.textContent = r.on ? 'Gekoppeld. Je wensen gaan meteen door' : 'Nog niet gekoppeld'; btn.classList.toggle('w', !r.on); if (r.on) { btn.textContent = 'Loskoppelen'; btn.onclick = null; btn.replaceWith(h('button.pill', { onclick: async () => { try { await hub.wens({ op: 'off' }); toast('Claude is losgekoppeld'); render(undefined, false); } catch (e) { toast(plain(e)); } } }, 'Loskoppelen')); } }, (e) => (state.textContent = /fetch|ERR_|Load failed/i.test(e.message) ? 'Geen verbinding met internet' : plain(e)));
+  return [h('div.set', {}, h('div.grow', {}, h('div', { style: 'font-weight:600' }, 'Praat met Claude'), state), btn), row("Kanaalthema's", 'Rood-zwart bij je content, petrol en oranje bij Nexkern', sw(set.tint !== false, (v) => { set.tint = v; save('settings'); paintTheme(); if (v) toast('Kijk maar eens bij Ideeën of Nexkern'); }, "Kanaalthema's")),
+    row('Mijlpalen', [nextMile(tw().followers) && `${nf(nextMile(tw().followers))} volgers`, S.cache.youtube?.subs && `${nf(nextMile(S.cache.youtube.subs))} abonnees`].filter(Boolean).join(' en ').replace(/^/, 'Hierna: '), h('button.pill', { onclick: () => party('tw', nextMile(tw().followers) || 1000) }, 'Voorproefje'))];
+};
 function instellingen() {
   const sw = (on, fn, label) => h('button.sw', { class: on ? 'on' : '', role: 'switch', 'aria-checked': String(!!on), 'aria-label': label, onclick: (e) => { const v = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', v); e.currentTarget.setAttribute('aria-checked', v); fn(v); } });
   const row = (t, s, ctl) => h('div.set', {}, h('div.grow', {}, h('div', { style: 'font-weight:600' }, t), s && h('div.dim', { style: 'font-size:.77rem' }, s)), ctl);
   const text = (key, w = '13rem', after) => h('input.in', { style: `width:${w}`, value: set[key] || '', 'aria-label': key, onchange: (e) => { set[key] = e.target.value.trim(); save('settings'); after?.(); } });
   const auto = sw(false, (v) => hub.autostart(v), 'Starten met Windows'); hub.autostart().then((v) => { auto.classList.toggle('on', v); auto.setAttribute('aria-checked', v); });
-  if (PHONE) return { body: h('div.grid', {}, h('div.card.pop', {}, h('h3', {}, 'App'), row('Naam', 'Voor de begroeting op je overzicht', text('name', '9rem')), row('Donker', null, sw(set.theme === 'dark', () => theme(), 'Donker')), row('Streammodus', 'Verbergt Nexkern op deze telefoon', sw(set.streamMode, (v) => streamMode(v), 'Streammodus'))),
+  if (PHONE) return { body: h('div.grid', {}, h('div.card.pop', {}, h('h3', {}, 'App'), row('Naam', 'Voor de begroeting op je overzicht', text('name', '9rem')), row('Donker', null, sw(set.theme === 'dark', () => theme(), 'Donker')), row('Streammodus', 'Verbergt Nexkern, je geld en je mail op deze telefoon', sw(set.streamMode, (v) => streamMode(v), 'Streammodus'))),
     h('div.card.pop', { style: '--d:1' }, h('h3', {}, 'Account'), row(cloud.email, SYNC[cloud.status]), h('button.pill', { onclick: () => hub.cloud.stop() }, 'Uitloggen')),
-    pushCard(sw, row, 2), prepCard(3),
+    pushCard(sw, row, 2), h('div.card.pop', { style: '--d:3' }, h('h3', {}, 'Extra'), extras(sw, row)), prepCard(3),
     h('div.card.pop', { style: '--d:4' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'margin-top:.6rem' }, 'Je pc meet je streams en haalt de cijfers op. Documenten openen werkt als je pc aanstaat met de hub open. Twitch koppelen en kanalen kiezen doe je op je pc.'))) };
   return { body: h('div.grid.g2', { style: 'align-items:start' },
     h('div.card.pop', {}, h('h3', {}, 'App'), row('iPhone', cloud.on ? `${cloud.email}. ${SYNC[cloud.status]}` : 'Open je hub ook op je telefoon', cloud.on ? h('button.pill', { onclick: phoneSheet }, 'Beheren') : h('button.pill.w', { onclick: phoneSheet }, 'Koppelen')), row('Naam', 'Voor de begroeting op je overzicht', text('name')), row('Snelkoppeling', 'Op je bureaublad en in het startmenu', h('button.pill', { onclick: makeShortcut }, 'Maken')), row('Starten met Windows', 'De hub opent vanzelf als je pc aangaat', auto),
       row('Door blijven meten', 'Bij sluiten blijft de hub bij de klok staan, zodat je streamcijfers compleet zijn', sw(set.background !== false, (v) => { set.background = v; save('settings'); }, 'Door blijven meten')), row('Achtergrond', 'Kies je eigen foto', h('div.row', {}, set.backdrop && h('button.pill', { onclick: () => { delete set.backdrop; save('settings'); applyBackdrop(); render(undefined, false); } }, 'Standaard'), h('button.pill', { onclick: async () => { const n = await hub.pickBackdrop(); if (n) { set.backdrop = n; await hub.set('settings', set); applyBackdrop(); render(undefined, false); } } }, 'Kiezen'))),
       row('Documentenmap', set.root || 'Claude Docs', h('button.pill', { onclick: async () => { const r = await hub.pickRoot(); if (r) { set.root = r; docRel = ''; save('settings'); render(undefined, false); } } }, 'Wijzigen'))),
-    h('div.card.pop', { style: '--d:1' }, h('h3', {}, 'Streamen'), row('Streammodus', 'Verbergt Nexkern en je privémappen', sw(set.streamMode, (v) => streamMode(v), 'Streammodus')), row('Automatisch als je live gaat', 'De hub kijkt elke minuut of je live bent', sw(set.autoStreamMode, (v) => { set.autoStreamMode = v; save('settings'); }, 'Automatisch')), row('Onzichtbaar voor OBS', 'De hele hub valt weg uit opnames en streams', sw(set.hideFromCapture, (v) => { set.hideFromCapture = v; hub.capture(v); save('settings'); }, 'Onzichtbaar voor OBS')),
+    h('div.card.pop', { style: '--d:1' }, h('h3', {}, 'Streamen'), row('Streammodus', 'Verbergt Nexkern, je geld, je mail en je privémappen', sw(set.streamMode, (v) => streamMode(v), 'Streammodus')), row('Automatisch als je live gaat', 'De hub kijkt elke minuut of je live bent', sw(set.autoStreamMode, (v) => { set.autoStreamMode = v; save('settings'); }, 'Automatisch')), row('Onzichtbaar voor OBS', 'De hele hub valt weg uit opnames en streams', sw(set.hideFromCapture, (v) => { set.hideFromCapture = v; hub.capture(v); save('settings'); }, 'Onzichtbaar voor OBS')),
       h('div.set', { style: 'display:block' }, h('div', { style: 'font-weight:600;margin-bottom:.4rem' }, 'Privémappen'), h('input.in', { 'aria-label': 'Privémappen', value: (set.privateFolders || []).join(', '), onchange: (e) => { set.privateFolders = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); save('settings'); } }))),
     h('div.card.pop', { style: '--d:2' }, h('h3', {}, 'Kanalen'), row('Twitch', 'Voor je status, volgers en streamcijfers', text('twitch', '13rem', () => { set.twitch = set.twitch.toLowerCase(); chat.set(set.twitch); pull(true); })), row('Twitch-koppeling', linked ? 'Gekoppeld, alleen lezen' : 'Nodig voor clips, subs en nieuwe volgers', linked ? h('button.pill', { onclick: async () => { await hub.unlink(); linked = false; toast('Twitch is ontkoppeld'); render(undefined, false); } }, 'Ontkoppelen') : h('button.pill.w', { onclick: linkTwitch }, 'Koppelen')), row('Gmail', mail.on ? `${mail.email}, alleen lezen` : 'Je belangrijkste mails in de hub', mail.on ? h('button.pill', { onclick: async () => { await hub.mail.unlink(); mail = await hub.mail.state(); toast('Gmail is ontkoppeld'); render(undefined, false); } }, 'Ontkoppelen') : h('button.pill.w', { onclick: linkMail }, 'Koppelen')), row('YouTube-kanaal', 'Het kanaal-id, begint met UC', text('youtube', '17rem', () => pull(true))), row('Naam van dat kanaal', null, text('youtubeName')),
       null),
-    prepCard(3),
-    h('div.card.pop', { style: '--d:4' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'display:flex;flex-direction:column;gap:.7rem;margin-top:.7rem' }, h('div', {}, 'Je gegevens staan op je eigen pc, in Claude Docs, map Fabiannn Hub, data. Koppel je je iPhone, dan staan ze ook online achter je eigen login. Claude kan daar ook ideeën en statussen voor je bijwerken, en dat zie je meteen in de hub.'), h('div', {}, 'YouTube- en Twitch-cijfers zijn openbaar en verversen vanzelf. Zonder Twitch-koppeling komen volgers en livestatus via decapi.me.'), h('div', {}, 'Sneltoetsen: Ctrl K om te zoeken, Ctrl 1 tot 9 om te wisselen, F11 voor volledig scherm.')))) };
+    h('div.card.pop', { style: '--d:3' }, h('h3', {}, 'Extra'), extras(sw, row)), prepCard(3),
+    h('div.card.pop', { style: '--d:4' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'display:flex;flex-direction:column;gap:.7rem;margin-top:.7rem' }, h('div', {}, 'Je gegevens staan op je eigen pc, in Claude Docs, map Fabiannn Hub, data. Koppel je je iPhone, dan staan ze ook online achter je eigen login. Claude kan daar ook ideeën en statussen voor je bijwerken, en dat zie je meteen in de hub.'), h('div', {}, 'YouTube- en Twitch-cijfers zijn openbaar en verversen vanzelf. Zonder Twitch-koppeling komen volgers en livestatus via decapi.me.'), h('div', {}, 'Sneltoetsen: Ctrl K om te zoeken, Ctrl spatie om iets in te spreken, Ctrl 1 tot 9 om te wisselen, F11 voor volledig scherm.')))) };
 }
 const SYNC = { uit: 'Niet gekoppeld', start: 'Bezig met verbinden', gelijk: 'Alles is gelijk', offline: 'Geen verbinding, wijzigingen gaan later mee', verlopen: 'Log opnieuw in' };
 function phoneSheet() {
@@ -822,6 +988,7 @@ function palette() {
 }
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeLayer();
+  if (e.ctrlKey && e.key === ' ') { e.preventDefault(); if (!$('#layer').children.length) talk(); }
   if (e.key === 'F11') { e.preventDefault(); hub.win('full'); }
   if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }
   if (e.ctrlKey && /^[1-9]$/.test(e.key)) { const ids = Object.keys(PAGES).filter((k) => Array.isArray(PAGES[k])); go(ids[e.key - 1]); }
@@ -832,7 +999,7 @@ async function pull(force) {
   const old = JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]);
   const jobs = [hub.twitch(set.twitch).then((t) => { t.followers ??= S.cache.twitch?.followers ?? null; S.cache.twitch = t; if (!t.live && S.cache.twitch) S.cache.twitch.viewers = 0; }).catch(() => {})];
   if (force || Date.now() - (S.cache.youtube?.at || 0) > 10 * 6e4) jobs.push(hub.youtube(set.youtube).then((y) => { y.subs ??= S.cache.youtube?.subs ?? null; S.cache.youtube = y; }).catch(() => {}));
-  await Promise.all(jobs); hub.set('cache', S.cache);
+  await Promise.all(jobs); hub.set('cache', S.cache); checkMiles();
   if (linked && (force || !S.twitch?.followAt || Date.now() - (S.twitch?.at || 0) > 15 * 6e4)) await hub.details(set.twitch).then((d) => { S.twitch = d; hub.set('twitch', d); if (keepVideos(S)) hub.set('history', S.history); }).catch(async () => { linked = await hub.linked(); });
   if (Date.now() - tw().at < 9e4) { const done = record(S, tw()); if (done) { hub.notify('Je stream is verwerkt', `Gemiddeld ${nf(done.avg)} kijkers, piek ${nf(done.peak)}`); setTimeout(() => pull(true), 6 * 6e4); } }
   const live = !!tw().live; if (!live) muteUntilOff = false;
@@ -842,7 +1009,7 @@ async function pull(force) {
   wasLive = live;
   if (JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]) !== old && !$('#layer').children.length) refresh('overzicht', 'youtube', 'streams', 'ideeen'); else if (live && !$('#layer').children.length) refresh('overzicht', 'streams'); else chrome();
 }
-hub.onData((name, value) => { if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (name === 'mail') { mail = { email: '', error: '', ...value }; if (page === 'mail' || page === 'vandaag') refresh(page); return; } if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input')) render(undefined, false); });
+hub.onData((name, value) => { if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (PHONE && name === 'twitch') linked = true; if (name === 'mail') { mail = { email: '', error: '', ...value }; if (page === 'mail' || page === 'vandaag') refresh(page); return; } if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if (PHONE && name === 'cache') checkMiles(); if ((name !== 'cache' || PHONE) && page && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input')) render(undefined, false); });
 hub.mail.onChange((m) => { mail = m; if (page === 'mail' && mailOpen) chrome(); else if (!$('#layer').children.length) refresh('mail', 'vandaag'); });
 hub.mail.onAuth(async (r) => { mail = await hub.mail.state(); closeLayer(); toast(r.ok ? 'Gmail is gekoppeld' : 'Koppelen lukte niet: ' + r.why); refresh('mail', 'vandaag', 'instellingen'); });
 hub.cloud.onChange((s) => { cloud = s; if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); });
@@ -860,5 +1027,6 @@ if (!PHONE) { chat.set(set.twitch); pull(); setInterval(pull, 60000); }
 if (!PHONE && !set.shortcut && !set.asked) setTimeout(() => { set.asked = true; save('settings'); toast('Wil je de hub op je bureaublad?', { label: 'Ja, graag', run: makeShortcut }); }, 4500);
 navigator.serviceWorker?.addEventListener('message', (e) => { const id = e.data?.open; if (PHONE && Array.isArray(PAGES[id])) { closeLayer(); go(id); } });
 const prepTurn = () => { if (!cloud.on || cloud.status === 'gelijk') prepare(); };
+setTimeout(checkMiles, 6000); setTimeout(firstShelf, 9000); setInterval(firstShelf, 60000);
 setTimeout(prepTurn, PHONE ? 12000 : 5000); setInterval(prepTurn, 30 * 6e4);
 export { chat };
