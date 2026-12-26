@@ -152,3 +152,17 @@ export function story(S, s) {
   if (s.from - s.start > 10 * MIN) other.push(`De hub ging pas ${Math.round((s.from - s.start) / MIN)} minuten na de start meten, dus het begin ontbreekt.`);
   return { head, youtube: y, parts: [['heart', 'Wat goed ging', good], ['flag', 'Waar je op kunt letten', look], ['video-camera', 'Leuk om terug te kijken', back.sort((a, b) => a[0] - b[0])], ['youtube-logo', 'Verder', other.map((x) => [null, x])]].filter((p) => p[2].length) };
 }
+/** De samenvatting van de hub en de analyse van Claude samen in één verhaal. Claude gaat voor, dubbele punten vallen weg. */
+export function overview(sum, text, s) {
+  if (!text) return sum;
+  const blocks = text.trim().split(/\n\s*\n/), kind = (t) => (/terug/i.test(t) ? 2 : /let|beter/i.test(t) ? 1 : /goed/i.test(t) ? 0 : -1), parts = sum.parts.slice(), head = [], end = [];
+  for (const b of blocks) {
+    const l = b.split('\n'), li = l.slice(1).filter((x) => /^\s*[•*-]\s/.test(x)); if (!li.length || li.length < l.length - 1) { (parts.claude ? end : head).push(b); continue; }
+    const k = kind(l[0]), items = li.map((x) => x.replace(/^\s*[•*-]\s+/, '')); parts.claude = true;
+    const base = [['heart', 'Wat goed ging'], ['flag', 'Waar je op kunt letten'], ['video-camera', 'Leuk om terug te kijken']][k] || ['sparkle', l[0]], old = parts.findIndex((p) => p[1] === base[1]);
+    const at = (x) => { const m = /^(\d\d):(\d\d)/.exec(x); if (!m) return null; const d = new Date(s.start); d.setHours(+m[1], +m[2], 0, 0); let q = (d - s.start) / MIN; if (q < -1) q += 1440; return q <= (s.mins ?? 1440) + 5 ? Math.max(0, q) : null; };
+    const row = k === 2 ? items.map((x) => [at(x), x]) : items; if (k === 2 && old >= 0) for (const r of parts[old][2]) if (!row.some((q) => q[1].slice(0, 5) === r[1].slice(0, 5))) row.push(r);
+    const next = [...base, row]; if (old >= 0) parts[old] = next; else parts.push(next);
+  }
+  return { ...sum, head: head.join('\n\n') || sum.head, note: end.join('\n\n'), claude: true, parts: [...parts] };
+}

@@ -3,7 +3,7 @@
 import { h, icon, nf, big, empty, segment, layer, closeLayer, toast, sheet, reduced } from './core.js';
 
 const TABS = [['spelers', 'Spelers'], ['join', 'Joins'], ['cmd', 'Commands'], ['chat', 'Chat']];
-const NONE = { join: ['user-plus', 'Nog niemand binnengekomen'], cmd: ['file-code', 'Nog geen commands'], chat: ['chat-circle-dots', 'Nog geen berichten'] };
+const NONE = { join: ['user-plus', 'Nog niemand binnengekomen'], cmd: ['file-code', 'Nog geen commands'], chat: ['chat-circle-dots', 'Nog geen berichten in de game'] };
 const HUES = ['#ff7f9f', '#ffb340', '#7ddc8f', '#5ac8fa', '#a98bff', '#ff9d6c', '#6fe3d6', '#f2a6ff'], hue = (s) => HUES[[...String(s)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
 const clock = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }), dayOf = (t) => new Date(t).toDateString();
 const dayText = (t) => { const d = new Date(t), y = new Date(); if (d.toDateString() === y.toDateString()) return 'Vandaag'; y.setDate(y.getDate() - 1); return d.toDateString() === y.toDateString() ? 'Gisteren' : d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }); };
