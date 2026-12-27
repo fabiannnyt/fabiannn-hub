@@ -73,22 +73,25 @@ function path(p) {
 }
 let gid = 0;
 /** items: [{label, value, title, sub}] */
-export function lineChart(items, { color = '#fff', onpick, marks = [] } = {}) {
+export function lineChart(items, { color = '#fff', onpick, marks = [], fit = false } = {}) {
   const box = h('div.chart'); const tip = h('div.tip'); let first = true, timer;
   const draw = () => {
     const W = box.clientWidth, H = box.clientHeight; if (!W || !H || !items.length) return;
-    const L = 38, B = 22, T = 10, R = 10, max = nice(Math.max(...items.map((d) => d.value), 1));
-    const x = (i) => (items.length < 2 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (items.length - 1)), y = (v) => T + (H - T - B) * (1 - v / max);
+    const B = 22, T = 10, R = 10; let lo = 0, max = nice(Math.max(...items.map((d) => d.value), 1));
+    // Bij groei begint de as niet bij nul, anders zie je van een paar volgers erbij niets.
+    if (fit) { const a = Math.min(...items.map((d) => d.value)), b = Math.max(...items.map((d) => d.value)), half = Math.max(1, nice((b - a) * 0.55)); lo = Math.max(0, Math.floor(a / half) * half); max = lo + 2 * half; if (max < b) max = lo + 2 * nice((b - lo) / 2); }
+    const say = (v) => (fit && max < 1e5 ? nf(v) : short(v)), L = fit ? Math.max(38, say(max).length * 7 + 14) : 38;
+    const x = (i) => (items.length < 2 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (items.length - 1)), y = (v) => T + (H - T - B) * (1 - (v - lo) / (max - lo));
     const pts = items.map((d, i) => [x(i), y(d.value)]), id = 'g' + ++gid, anim = first && !reduced.matches;
     const s = svg('svg', { role: 'img', 'aria-label': items.map((d) => `${d.title || d.label}: ${nf(d.value)}`).join(', ') });
     s.append(svg('defs', {}, svg('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, svg('stop', { offset: 0, 'stop-color': color, 'stop-opacity': 0.42 }), svg('stop', { offset: 1, 'stop-color': color, 'stop-opacity': 0 }))));
-    for (const v of [0, max / 2, max]) { s.append(svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'currentColor', 'stroke-opacity': 0.13 })); const t = svg('text', { x: L - 8, y: y(v) + 3, 'text-anchor': 'end' }); t.textContent = short(v); s.append(t); }
+    for (const v of [lo, (lo + max) / 2, max]) { s.append(svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'currentColor', 'stroke-opacity': 0.13 })); const t = svg('text', { x: L - 8, y: y(v) + 3, 'text-anchor': 'end' }); t.textContent = say(v); s.append(t); }
     const every = Math.ceil((items.length * 52) / (W - L));
     items.forEach((d, i) => { if ((items.length - 1 - i) % every) return; const t = svg('text', { x: x(i), y: H - 3, 'text-anchor': i === items.length - 1 ? 'end' : 'middle' }); t.textContent = d.label; s.append(t); });
     const bm = Math.max(...items.map((d) => d.bar || 0));
-    if (bm) items.forEach((d, i) => { if (!d.bar) return; const bw = Math.max(1.5, ((W - L - R) / items.length) * 0.62), bh = (d.bar / bm) * (H - T - B) * 0.38; s.append(svg('rect', { x: x(i) - bw / 2, y: y(0) - bh, width: bw, height: bh, rx: Math.min(3, bw / 2), fill: 'currentColor', opacity: 0.2 })); });
+    if (bm) items.forEach((d, i) => { if (!d.bar) return; const bw = Math.max(1.5, ((W - L - R) / items.length) * 0.62), bh = (d.bar / bm) * (H - T - B) * 0.38; s.append(svg('rect', { x: x(i) - bw / 2, y: y(lo) - bh, width: bw, height: bh, rx: Math.min(3, bw / 2), fill: 'currentColor', opacity: 0.2 })); });
     if (items.length > 1) {
-      const area = svg('path', { d: path(pts) + `L${x(items.length - 1)},${y(0)}L${x(0)},${y(0)}Z`, fill: `url(#${id})` });
+      const area = svg('path', { d: path(pts) + `L${x(items.length - 1)},${y(lo)}L${x(0)},${y(lo)}Z`, fill: `url(#${id})` });
       const line = svg('path', { d: path(pts), fill: 'none', stroke: color, 'stroke-width': 2.6, 'stroke-linecap': 'round' });
       s.append(area, line);
       if (anim) requestAnimationFrame(() => {
@@ -97,7 +100,7 @@ export function lineChart(items, { color = '#fff', onpick, marks = [] } = {}) {
         area.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], e);
       });
     }
-    for (const m of marks) { const p = pts[m.i]; if (p) s.append(svg('line', { x1: p[0], x2: p[0], y1: p[1], y2: y(0), stroke: '#ffb340', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }), svg('circle', { cx: p[0], cy: p[1], r: 5.5, fill: '#ffb340', stroke: 'rgba(0,0,0,.35)', 'stroke-width': 1.5 })); }
+    for (const m of marks) { const p = pts[m.i]; if (p) s.append(svg('line', { x1: p[0], x2: p[0], y1: p[1], y2: y(lo), stroke: '#ffb340', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }), svg('circle', { cx: p[0], cy: p[1], r: 5.5, fill: '#ffb340', stroke: 'rgba(0,0,0,.35)', 'stroke-width': 1.5 })); }
     const dot = svg('circle', { r: 5, fill: '#fff', stroke: color === '#fff' ? 'rgba(0,0,0,.25)' : color, 'stroke-width': 2.5, opacity: 0 }); s.append(dot);
     let cur = -1;
     box.onmousemove = (e) => {

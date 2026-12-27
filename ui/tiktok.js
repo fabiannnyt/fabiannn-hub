@@ -1,0 +1,65 @@
+// De pagina TikTok: je account, je groei per dag en de cijfers per video. De pc haalt ze op, de iPhone leest mee.
+import { h, icon, nf, short, big, ago, dateNL, empty, segment, layer, closeLayer, toast, lineChart, pad } from './core.js';
+
+const PINK = '#ff4d74', APPS = 'https://developers.tiktok.com/apps/', BACK = 'http://127.0.0.1:*/callback/', INFO = 'https://fabiannnyt.github.io/fabiannn-hub/privacy.html';
+const plain = (e) => String(e?.message || e).replace(/^.*Error: /, ''), pct = (n) => n.toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%', len = (s) => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
+const plus = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + nf(Math.abs(n)), noon = (d) => new Date(d + 'T12:00'), name = (v) => v.title || 'Video zonder tekst', acts = (v) => v.likes + v.comments + v.shares;
+/** Verschil tussen de laatste twee gemeten dagen, of null zolang er maar één dag is. */
+export function gain(rows, i) { const k = Object.keys(rows || {}).sort(), a = rows?.[k.at(-2)]?.[i], b = rows?.[k.at(-1)]?.[i]; return k.length < 2 || a == null || b == null ? null : { n: b - a, since: k.at(-2) }; }
+const sinds = (d) => { const y = new Date(); y.setDate(y.getDate() - 1); return d === `${y.getFullYear()}-${pad(y.getMonth() + 1)}-${pad(y.getDate())}` ? 'sinds gisteren' : 'sinds ' + dateNL(noon(d)); };
+let sort = 'nieuw', grow = 'volgers', all = false;
+const GROW = { volgers: ['Volgers', 0, '#fff'], views: ['Weergaven', 2, PINK], likes: ['Likes', 1, '#49d6d0'] };
+
+export function tiktokPage({ hub, PHONE, S, state, web, rerender }) {
+  const T = S.tiktok, v = T?.videos || [], s = state();
+  const refresh = async () => { const r = await hub.tiktok.pull(); toast(r.error || 'Bijgewerkt'); rerender(); };
+  const tools = [T && h('button.pill', { onclick: () => web('https://www.tiktok.com/tiktokstudio') }, 'TikTok Studio', icon('arrow-up-right')), !PHONE && s.on && h('button.rb', { 'aria-label': 'Vernieuwen', title: 'Vernieuwen', onclick: refresh }, icon('arrow-clockwise')), !PHONE && T && h('button.rb', { 'aria-label': 'Koppeling', title: 'Koppeling', onclick: () => linkSheet({ hub, web, state, rerender }) }, icon('plugs'))].filter(Boolean);
+  if (!T) return { tools, body: h('div.card.pop.ttleeg', {}, h('span.ic.c-black', {}, icon('tiktok-logo')), h('div.big', {}, 'Je TikTok in de hub'), h('div.dim', {}, PHONE ? 'Koppel TikTok één keer in de hub op je pc. Daarna staan je cijfers ook hier.' : 'Je volgers, je groei per dag en per video de weergaven, likes, reacties en hoe vaak hij gedeeld is.'), !PHONE && h('button.pill.w', { onclick: () => linkSheet({ hub, web, state, rerender }) }, 'TikTok koppelen')) };
+
+  const tot = v.reduce((a, x) => a + x.views, 0), avg = v.length ? tot / v.length : 0, act = v.reduce((a, x) => a + acts(x), 0), best = v.slice().sort((a, b) => b.views - a.views)[0], fresh = (x) => gain(T.hist?.[x.id], 0)?.n || 0;
+  const st = (l, n, sub, f) => h('div', {}, h('div.dim', { style: 'font-size:.76rem;font-weight:560' }, l), n == null ? h('div.big', {}, '?') : big(n, f), h('div.dim.cut', { style: 'font-size:.74rem', title: sub }, sub));
+  const gf = gain(T.days, 0), gv = gain(T.days, 2), photo = (x) => { const el = h('span.ttpic', {}, icon('tiktok-logo')); if (x.pic) hub.tiktok.photo(x.id).then((src) => el.append(h('img', { src, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }))).catch(() => {}); return el; };
+  const days = Object.keys(T.days || {}).sort().slice(-90), G = GROW[grow];
+  const growth = () => days.length < 2 ? empty('clock', 'De hub meet vanaf vandaag', 'TikTok geeft geen cijfers van vroeger door. Morgen zie je hier je eerste groei.')
+    : lineChart(days.filter((d) => T.days[d][G[1]] != null).map((d, i, a) => { const n = T.days[d][G[1]], was = i ? T.days[a[i - 1]][G[1]] : null; return { label: dateNL(noon(d)), value: n, title: dateNL(noon(d), { weekday: 'long', day: 'numeric', month: 'long' }), sub: `${nf(n)} ${G[0].toLowerCase()}${was != null ? `, ${plus(n - was)}` : ''}` }; }), { color: G[2], fit: true });
+  const SORTS = { nieuw: (a, b) => b.at - a.at, best: (a, b) => b.views - a.views, groei: (a, b) => fresh(b) - fresh(a) }, list = v.slice().sort(SORTS[sort]), show = all ? list : list.slice(0, 20), latest = v.slice().sort((a, b) => b.at - a.at).slice(0, 30).reverse();
+  const row = (x) => { const g = fresh(x), q = avg ? x.views / avg : 0; return h('button.vid.ttv', { 'data-id': x.id, onclick: () => openVideo(x) }, photo(x), h('div.grow', { style: 'min-width:0' }, h('div.ttn', {}, name(x)), h('div.dim', { style: 'font-size:.77rem;margin-top:.2rem' }, `${ago(x.at)}, ${len(x.dur)}`), h('div.row.ttm', {}, h('span', { title: 'Likes' }, icon('heart'), short(x.likes)), h('span', { title: 'Reacties' }, icon('chat-circle-dots'), short(x.comments)), h('span', { title: 'Gedeeld' }, icon('arrow-up-right'), short(x.shares)))), h('div', { style: 'text-align:right;padding-right:.6rem' }, h('div.num', { style: 'font-weight:650;font-size:1.05rem' }, nf(x.views)), h('div.dim', { style: 'font-size:.74rem' }, g > 0 ? `${plus(g)} erbij` : 'weergaven'), q >= 1.5 && v.length > 4 && h('span.tag', { style: 'margin-top:.3rem' }, `${q.toLocaleString('nl-NL', { maximumFractionDigits: 1 })}× gemiddeld`))); };
+
+  function openVideo(x) {
+    const H = T.hist?.[x.id] || {}, d = Object.keys(H).sort(), g = gain(H, 0), r = (l, n, sub) => h('div', {}, h('div.dim', { style: 'font-size:.76rem' }, l), h('div.num', { style: 'font-size:1.3rem;font-weight:660;letter-spacing:-.02em' }, n), sub && h('div.dim', { style: 'font-size:.74rem' }, sub));
+    layer(h('div.sheet', { role: 'dialog', 'aria-label': name(x) }, h('header', {}, h('span.cut', {}, name(x)), h('button.rb', { onclick: closeLayer, 'aria-label': 'Sluiten' }, icon('x'))), h('div.body.ttbody', {},
+      h('div.tthead', {}, photo(x), h('div', {}, h('div.dim', { style: 'font-size:.8rem' }, `${dateNL(x.at, { weekday: 'long', day: 'numeric', month: 'long' })} om ${new Date(x.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}, ${len(x.dur)}`), h('div.big', { style: 'margin-top:.3rem' }, nf(x.views)), h('div.dim', {}, g ? `weergaven, ${plus(g.n)} ${sinds(g.since)}` : 'weergaven'), avg > 0 && v.length > 1 && h('div', { style: 'margin-top:.6rem;font-weight:580' }, x.views >= avg ? `${(x.views / avg).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} keer je gemiddelde` : `${Math.round((1 - x.views / avg) * 100)}% onder je gemiddelde`))),
+      h('div.ttnums', {}, r('Likes', nf(x.likes), x.views ? pct((x.likes / x.views) * 100) + ' van de weergaven' : ''), r('Reacties', nf(x.comments)), r('Gedeeld', nf(x.shares)), r('Betrokken', x.views ? pct((acts(x) / x.views) * 100) : '?', tot ? `gemiddeld ${pct((act / tot) * 100)}` : '')),
+      h('h3', {}, 'Weergaven per dag'), h('div.ttchart', {}, d.length < 2 ? h('div.dim', { style: 'line-height:1.5' }, 'De hub meet deze video sinds vandaag. Morgen zie je hier hoe hij groeit.') : lineChart(d.map((k) => ({ label: dateNL(noon(k)), value: H[k][0], title: dateNL(noon(k), { weekday: 'long', day: 'numeric', month: 'long' }), sub: `${nf(H[k][0])} weergaven, ${nf(H[k][1])} likes` })), { color: PINK, fit: true }))),
+      h('footer', {}, x.url && h('button.pill.w', { onclick: () => web(x.url) }, 'Bekijk op TikTok', icon('arrow-up-right')), h('button.pill', { onclick: closeLayer }, 'Sluiten'))));
+  }
+  return { tools, body: [
+    !PHONE && (s.error || !s.on) && h('div.card.pop.ttwarn', {}, icon('warning'), h('span.grow', {}, s.error || 'TikTok is niet gekoppeld. Je ziet de laatst gemeten cijfers.'), h('button.pill.w', { onclick: () => (s.on ? refresh() : linkSheet({ hub, web, state, rerender })) }, s.on ? 'Opnieuw proberen' : 'Koppelen')),
+    h('div.card.strip.pop', {}, st('Volgers', T.followers, gf ? `${plus(gf.n)} ${sinds(gf.since)}` : T.name), st('Weergaven', tot, gv ? `${plus(gv.n)} ${sinds(gv.since)}` : `${v.length} video's samen`), st('Gemiddeld', avg, 'weergaven per video'), st('Likes', T.likes, 'op je hele account'), st('Betrokken', tot ? (act / tot) * 100 : 0, 'liket, reageert of deelt', pct)),
+    h('div.grid.g2.ttg', {}, h('div.card.mag.pop', { style: '--d:1' }, h('div.row.ttgh', {}, h('h3.grow', {}, 'Groei'), segment(Object.entries(GROW).map(([k, x]) => [k, x[0]]), grow, (k) => { grow = k; rerender(); })), h('div.ttchart', {}, growth())),
+      h('div.card.pop', { style: '--d:2' }, h('div.row.ttgh', {}, h('h3.grow', {}, 'Weergaven per video'), h('span.faint', { style: 'font-size:.74rem' }, `Bijgewerkt ${ago(T.at)}`)), h('div.ttchart', {}, v.length ? lineChart(latest.map((x) => ({ label: dateNL(x.at), value: x.views, title: name(x).slice(0, 60), sub: `${nf(x.views)} weergaven, ${nf(x.likes)} likes`, v: x })), { color: PINK, onpick: (x) => openVideo(x.v) }) : empty('tiktok-logo', "Nog geen openbare video's")))),
+    v.length > 0 && h('div.card.pop', { style: '--d:3;margin-top:.75rem' }, h('div.row.ttgh', { style: 'margin-bottom:.6rem' }, h('h3.grow', {}, "Video's"), segment([['nieuw', 'Nieuwste'], ['best', 'Meest bekeken'], ['groei', 'Groeit nu']], sort, (k) => { sort = k; rerender(); })), show.map(row), list.length > show.length && h('button.add', { style: 'width:100%;margin-top:.5rem', onclick: () => { all = true; rerender(); } }, `Alle ${list.length} video's`)),
+  ] };
+}
+
+/** Eénmalig koppelen. De sleutels gaan rechtstreeks naar Windows en komen niet terug op het scherm. */
+export function linkSheet({ hub, web, state, rerender }) {
+  const s = state(), step = (n, ...k) => h('div', { style: 'display:flex;gap:.8rem' }, h('span.ic.c-black', { style: 'width:1.7rem;height:1.7rem;font-size:.8rem;font-weight:700' }, n), h('div.grow.ttstep', {}, ...k)), b = (t) => h('b', {}, t);
+  const copy = (t, label) => h('button.pill.sm.ttcopy', { title: 'Kopiëren', onclick: () => navigator.clipboard.writeText(t).then(() => toast('Gekopieerd')) }, h('span.cut', {}, label || t), icon('copy'));
+  const inp = (label) => { const el = h('input.in', { type: 'password', autocomplete: 'off', placeholder: label, 'aria-label': label }); el.onkeydown = (e) => { if (e.key === 'Enter') go(); }; return el; }, key = inp('Client key'), secret = inp('Client secret');
+  const go = async (again) => { try { await hub.tiktok.link(again === true ? '' : key.value, again === true ? '' : secret.value); key.value = secret.value = ''; toast('Ga verder in je browser'); } catch (e) { toast(plain(e)); } };
+  const steps = [
+    step(1, h('button.pill.w.sm', { onclick: () => web(APPS) }, 'Open TikTok for Developers', icon('arrow-up-right')), h('div', {}, 'Log in met je eigen TikTok en klik op ', b('Connect an app'), '. Als naam kun je ', b('Fabiannn Hub'), ' nemen.')),
+    step(2, 'Zet de schakelaar naast de naam op ', b('Sandbox'), ' en klik op ', b('Create Sandbox'), '. Dan hoeft TikTok niets goed te keuren.'),
+    step(3, 'Vul de gegevens van de app in en kies bij Platforms alleen ', b('Desktop'), '. Vraagt TikTok om een link voor de voorwaarden of je privacy, gebruik dan deze:', copy(INFO)),
+    step(4, 'Voeg bij Products ', b('Login Kit'), ' toe. Plak bij Redirect URI, onder Desktop:', copy(BACK)),
+    step(5, 'Voeg bij Scopes deze drie toe:', h('div.row', { style: 'flex-wrap:wrap;gap:.35rem' }, ['user.info.basic', 'user.info.stats', 'video.list'].map((x) => copy(x)))),
+    step(6, 'Voeg bij Sandbox settings, onder ', b('Target users'), ', je eigen TikTok-account toe. Klik daarna op ', b('Apply changes'), '. Het kan een uurtje duren voor TikTok je account daar kent.'),
+    step(7, 'Kopieer de ', b('Client key'), ' en ', b('Client secret'), ' en plak ze hieronder. Laat ze aan niemand zien, ook niet aan Claude, en doe dit niet als je live bent.'),
+  ];
+  const keys = h('div', { style: 'display:flex;flex-direction:column;gap:.6rem' }, key, secret);
+  const body = s.on ? [h('div.dim', { style: 'line-height:1.5' }, 'Gekoppeld. De hub kijkt elk half uur mee en kan alleen lezen. Als je ontkoppelt blijven je gemeten cijfers bewaard.'), h('button.pill', { style: 'align-self:flex-start', onclick: async () => { await hub.tiktok.unlink(); closeLayer(); toast('TikTok is ontkoppeld'); rerender(); } }, 'Ontkoppelen')]
+    : s.key ? [h('div', { style: 'line-height:1.5' }, s.error || 'Je sleutels staan er nog. Log opnieuw in bij TikTok, dan loopt alles weer.'), h('button.pill.w', { style: 'align-self:flex-start', onclick: () => go(true) }, icon('tiktok-logo'), 'Inloggen bij TikTok'), h('details', {}, h('summary.dim', {}, 'Andere sleutels gebruiken'), h('div', { style: 'height:.6rem' }), keys)]
+      : [h('div.dim', { style: 'line-height:1.5' }, 'Eénmalig, ongeveer tien minuten. De hub kan daarna alleen meelezen en niets plaatsen.'), ...steps, keys];
+  layer(h('div.sheet', { role: 'dialog', 'aria-label': 'TikTok koppelen' }, h('header', {}, 'TikTok koppelen', h('button.rb', { onclick: closeLayer, 'aria-label': 'Sluiten' }, icon('x'))), h('div.body', { style: 'display:flex;flex-direction:column;gap:1.1rem' }, ...body), h('footer', {}, !s.on && h('button.pill.w', { onclick: () => go() }, 'Koppelen'), h('button.pill', { onclick: closeLayer }, s.on ? 'Klaar' : 'Annuleren'))));
+}
