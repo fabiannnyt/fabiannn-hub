@@ -10,7 +10,16 @@ const sinds = (d) => { const y = new Date(); y.setDate(y.getDate() - 1); return 
 let sort = 'nieuw', grow = 'volgers', all = false;
 const GROW = { volgers: ['Volgers', 0, '#fff'], views: ['Weergaven', 2, PINK], likes: ['Likes', 1, '#49d6d0'] };
 
-export function tiktokPage({ hub, PHONE, S, state, web, rerender }) {
+/** Voor het Overzicht: volgers met je groei, de weergaven van je nieuwste video's en wat je laatste doet. */
+export function tiktokCard({ S, PHONE, pick, link }) {
+  const T = S.tiktok; if (!T) return [h('div.empty', { style: 'padding:.5rem' }, icon('tiktok-logo'), h('b', {}, 'Nog niet gekoppeld'), h('div', {}, PHONE ? 'Koppel TikTok in de hub op je pc.' : 'Je volgers en weergaven, ook per video.'), !PHONE && h('button.pill.w.sm', { style: 'margin-top:.4rem', onclick: (e) => { e.stopPropagation(); link(); } }, 'TikTok koppelen'))];
+  const v = T.videos.slice().sort((a, b) => b.at - a.at), tot = v.reduce((a, x) => a + x.views, 0), f = gain(T.days, 0), w = gain(T.days, 2), n = v[0];
+  return [h('div.row', {}, T.followers != null ? big(T.followers) : h('div.big', {}, '?'), h('span.dim', { style: 'font-size:.78rem' }, f?.n ? `volgers, ${plus(f.n)}` : 'volgers'), h('span.grow'), h('span.dim', { style: 'font-size:.74rem', title: w ? `${plus(w.n)} ${sinds(w.since)}` : null }, `${short(tot)} weergaven`)),
+    v.length > 0 && lineChart(v.slice(0, 10).reverse().map((x) => ({ label: dateNL(x.at), value: x.views, title: name(x).slice(0, 60), sub: `${nf(x.views)} weergaven, ${nf(x.likes)} likes`, id: x.id })), { color: PINK, onpick: (x) => pick(x.id) }),
+    n && h('button.row.ttlast', { onclick: (e) => { e.stopPropagation(); pick(n.id); } }, h('span.dim', {}, 'Nieuwste'), h('span.cut.grow', {}, name(n)), h('b.num', {}, nf(n.views)))];
+}
+
+export function tiktokPage({ hub, PHONE, S, state, web, rerender, open }) {
   const T = S.tiktok, v = T?.videos || [], s = state();
   const refresh = async () => { const r = await hub.tiktok.pull(); toast(r.error || 'Bijgewerkt'); rerender(); };
   const tools = [T && h('button.pill', { onclick: () => web('https://www.tiktok.com/tiktokstudio') }, 'TikTok Studio', icon('arrow-up-right')), !PHONE && s.on && h('button.rb', { 'aria-label': 'Vernieuwen', title: 'Vernieuwen', onclick: refresh }, icon('arrow-clockwise')), !PHONE && T && h('button.rb', { 'aria-label': 'Koppeling', title: 'Koppeling', onclick: () => linkSheet({ hub, web, state, rerender }) }, icon('plugs'))].filter(Boolean);
@@ -33,6 +42,7 @@ export function tiktokPage({ hub, PHONE, S, state, web, rerender }) {
       h('h3', {}, 'Weergaven per dag'), h('div.ttchart', {}, d.length < 2 ? h('div.dim', { style: 'line-height:1.5' }, 'De hub meet deze video sinds vandaag. Morgen zie je hier hoe hij groeit.') : lineChart(d.map((k) => ({ label: dateNL(noon(k)), value: H[k][0], title: dateNL(noon(k), { weekday: 'long', day: 'numeric', month: 'long' }), sub: `${nf(H[k][0])} weergaven, ${nf(H[k][1])} likes` })), { color: PINK, fit: true }))),
       h('footer', {}, x.url && h('button.pill.w', { onclick: () => web(x.url) }, 'Bekijk op TikTok', icon('arrow-up-right')), h('button.pill', { onclick: closeLayer }, 'Sluiten'))));
   }
+  if (open) { const x = v.find((y) => y.id === open); if (x) setTimeout(() => openVideo(x), 260); }
   return { tools, body: [
     !PHONE && (s.error || !s.on) && h('div.card.pop.ttwarn', {}, icon('warning'), h('span.grow', {}, s.error || 'TikTok is niet gekoppeld. Je ziet de laatst gemeten cijfers.'), h('button.pill.w', { onclick: () => (s.on ? refresh() : linkSheet({ hub, web, state, rerender })) }, s.on ? 'Opnieuw proberen' : 'Koppelen')),
     h('div.card.strip.pop', {}, st('Volgers', T.followers, gf ? `${plus(gf.n)} ${sinds(gf.since)}` : T.name), st('Weergaven', tot, gv ? `${plus(gv.n)} ${sinds(gv.since)}` : `${v.length} video's samen`), st('Gemiddeld', avg, 'weergaven per video'), st('Likes', T.likes, 'op je hele account'), st('Betrokken', tot ? (act / tot) * 100 : 0, 'liket, reageert of deelt', pct)),

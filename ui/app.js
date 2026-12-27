@@ -3,7 +3,7 @@ import { ChatCounter } from './chat.js';
 import { Live } from './live.js';
 import { serverPage } from './server.js';
 import { clipsPage } from './clips.js';
-import { tiktokPage } from './tiktok.js';
+import { tiktokPage, tiktokCard, linkSheet as linkTiktok } from './tiktok.js';
 import { canHear, hear, heard, hush } from './ears.js';
 import { CATS, shiftMonth, monthOf, sums, series as months, byCat, cents, readBank } from './geld.js';
 import { mile, nextMile } from './miles.js';
@@ -386,12 +386,13 @@ function overzicht() {
     h('div', { style: 'flex:1;overflow:hidden', onclick: (e) => e.stopPropagation() }, N.steps.filter((s) => !s.done).slice(0, 4).map((s) => h('div.line', { style: 'padding:.32rem 0;gap:.6rem' }, h('button.ck', { style: 'border-color:rgba(58,28,2,.5)', role: 'checkbox', 'aria-checked': 'false', 'aria-label': s.title, onclick: (e) => { s.done = true; e.currentTarget.classList.add('on'); save('nexkern'); setTimeout(() => refresh('overzicht'), 380); } }, icon('check')), h('span', { style: 'font-size:.79rem;font-weight:580;line-height:1.3' }, s.title)))));
   const vids = Y.videos.slice(0, 10).reverse(), all = Y.videos.slice().sort((a, b) => b.views - a.views), tot = all.reduce((a, v) => a + v.views, 0), dc = ['#fff', '#e23b2e', '#7a2f06'];
   const youtube = card('cha', 5, 'YouTube', 'youtube', h('div.row', {}, big(Y.subs || 0), h('span.dim', { style: 'font-size:.78rem' }, 'abonnees'), h('span.grow'), h('span.dim', { style: 'font-size:.74rem' }, `${short(tot)} weergaven`)), lineChart(vids.map((v) => ({ label: dateNL(v.published), value: v.views, title: v.title, sub: `${nf(v.views)} weergaven`, id: v.id })), { color: '#ff5f8f', onpick: (v) => web('https://www.youtube.com/watch?v=' + v.id) }));
+  const tiktok = card('tik', 5, 'TikTok', 'tiktok', ...tiktokCard({ S, PHONE, pick: (id) => go('tiktok', { video: id }), link: () => linkTiktok(ttOpts) }));
   const share = (d) => card('ora', d, 'Best bekeken', 'youtube', h('div.row', { style: 'flex:1;gap:1rem;min-height:0' }, donut([...all.slice(0, 3).map((v, i) => ({ value: v.views, color: dc[i] })), { value: tot - all.slice(0, 3).reduce((a, v) => a + v.views, 0), color: 'rgba(58,28,2,.17)' }], [short(tot), 'weergaven']),
     h('div.grow', { style: 'display:flex;flex-direction:column;gap:.55rem;font-size:.74rem' }, all.slice(0, 3).map((v, i) => h('div', { style: 'display:flex;gap:.45rem;min-width:0' }, h('span.dot', { style: `--c:${dc[i]};margin-top:.3rem` }), h('div', { style: 'min-width:0' }, h('div', { title: v.title, style: 'font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' }, v.title), h('b.num', {}, nf(v.views))))))));
-  const plan = h('div.card.pop', { style: '--d:6;grid-column:span 2' }, h('div.row', {}, h('h3.grow', {}, 'Komende 7 dagen'), h('button.pill.sm', { onclick: () => go('vandaag') }, 'Vandaag'), h('button.pill.sm', { onclick: () => go('agenda') }, 'Agenda'), h('button.pill.sm', { onclick: () => editEvent() }, icon('plus'), 'Inplannen')), h('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);gap:.4rem;flex:1;margin-top:.8rem' }, [...Array(7)].map((_, i) => { const n = new Date(); return dayCell(new Date(n.getFullYear(), n.getMonth(), n.getDate() + i)); })));
-  const docs = h('div.card.pop', { style: `--d:8;grid-column:span ${hide ? 3 : 2}` }, h('h3', {}, 'Laatste documenten'), h('div', { style: 'flex:1;overflow:hidden;margin-top:.3rem' }));
+  const plan = h('div.card.pop', { style: '--d:6;grid-column:span 2' }, h('div.row.planh', {}, h('h3.grow', {}, 'Komende 7 dagen'), h('button.pill.sm', { onclick: () => go('vandaag') }, 'Vandaag'), h('button.pill.sm', { onclick: () => go('agenda') }, 'Agenda'), h('button.pill.sm', { onclick: () => editEvent() }, icon('plus'), 'Inplannen')), h('div', { style: 'display:grid;grid-template-columns:repeat(7,1fr);gap:.4rem;flex:1;margin-top:.8rem' }, [...Array(7)].map((_, i) => { const n = new Date(); return dayCell(new Date(n.getFullYear(), n.getMonth(), n.getDate() + i)); })));
+  const docs = h('div.card.pop', { style: `--d:8;${hide ? 'grid-column:span 3' : ''}` }, h('h3', {}, 'Laatste documenten'), h('div', { style: 'flex:1;overflow:hidden;margin-top:.3rem' }));
   hub.recent(5).then((l) => docs.lastChild.replaceChildren(...l.map((f) => h('button.line', { style: 'width:100%;text-align:left;padding:.34rem 0', onclick: () => preview(f) }, h('span.ic', { class: 'c-' + kind(f.name)[1], style: 'width:1.9rem;height:1.9rem;font-size:.9rem' }, icon(kind(f.name)[0])), h('div.grow', {}, h('div.t.cut', {}, f.name), h('div.s', {}, ago(f.time))))))).catch(() => {});
-  return { title, tools: [h('button.pill.w', { onclick: addMenu }, icon('plus'), 'Toevoegen')], body: h('div', { id: 'ov' }, twitchCard(), channel, hide ? ideas('blu', 2) : crm, wait, hide ? share(4) : steps, youtube, plan, hide ? null : ideas('', 7), docs, !hide && share(9)) };
+  return { title, tools: [h('button.pill.w', { onclick: addMenu }, icon('plus'), 'Toevoegen')], body: h('div', { id: 'ov' }, twitchCard(), channel, hide ? ideas('blu', 2) : crm, wait, youtube, tiktok, plan, hide ? share(7) : steps, docs, !hide && ideas('', 9), !hide && share(9)) };
 }
 function menu(e, items) {
   const r = e.currentTarget.getBoundingClientRect(), m = h('div.menu', { style: `top:${r.bottom + 10}px;right:${Math.max(16, innerWidth - r.right - 40)}px` }, items); layer(m); m.querySelector('button')?.focus();
@@ -581,7 +582,8 @@ function youtubePage() {
 
 /* ---------- TikTok ---------- */
 let tt = { on: false };
-function tiktoks() { return tiktokPage({ hub, PHONE, S, web, state: () => tt, rerender: () => page === 'tiktok' && render(undefined, false) }); }
+const ttOpts = { hub, PHONE, S, web, state: () => tt, rerender: () => page === 'tiktok' && render(undefined, false) };
+function tiktoks(arg) { return tiktokPage({ ...ttOpts, open: arg?.video }); }
 
 /* ---------- agenda ---------- */
 const VIEWS = [['maand', 'Maand'], ['week', 'Week'], ['3', '3 dagen'], ['dag', 'Dag']];

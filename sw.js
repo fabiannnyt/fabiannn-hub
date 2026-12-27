@@ -1,5 +1,5 @@
 // Bewaart alleen de app zelf, zodat hij ook zonder internet opent. Gegevens gaan hier nooit langs.
-const V = 'hub-dc3a214ea4';
+const V = 'hub-c4578154a8';
 const FILES = ['./', 'web.css', 'boot.js', 'hub-web.js', 'manifest.webmanifest', 'ui/style.css', 'ui/app.js', 'ui/core.js', 'ui/icons.js', 'ui/stats.js', 'ui/chat.js', 'ui/live.js', 'ui/server.js', 'ui/clips.js', 'ui/tiktok.js', 'ui/ears.js', 'ui/sync.js', 'ui/when.js', 'ui/miles.js', 'ui/geld.js', 'ui/model.js', 'assets/inter.woff2', 'assets/backdrop.jpg', 'assets/avatar.png', 'assets/icon.png', 'assets/apple-icon.png'];
 addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', (e) => e.waitUntil(caches.keys().then(async (k) => {
