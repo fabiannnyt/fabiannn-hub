@@ -2,6 +2,7 @@ import { $, h, svg, icon, nf, short, uid, pad, iso, dateNL, ago, countUp, big, t
 import { ChatCounter } from './chat.js';
 import { Live } from './live.js';
 import { serverPage } from './server.js';
+import { clipsPage } from './clips.js';
 import { canHear, hear, heard, hush } from './ears.js';
 import { CATS, shiftMonth, monthOf, sums, series as months, byCat, cents, readBank } from './geld.js';
 import { mile, nextMile } from './miles.js';
@@ -12,7 +13,7 @@ import { record, summary, story, overview, tallyYt, series, clipsOf, tally, cloc
 const PHONE = !!hub.phone;
 const S = await hub.all();
 S.cache ??= {}; S.settings ??= {}; S.nexkern ??= {};
-for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks', 'previews']) S[k] ??= [];
+for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks', 'previews', 'clipnotes']) S[k] ??= [];
 S.analyses ??= {}; S.nexkern.leads ??= []; S.nexkern.steps ??= [];
 let linked = await hub.linked(), cloud = await hub.cloud.state();
 const set = S.settings, chat = new ChatCounter((m) => { if (!PHONE) tally(m); stage.twitch(m); });
@@ -29,15 +30,15 @@ const TYPES = { youtube: ['YouTube', 'youtube-logo', 'pink'], tiktok: ['TikTok',
 const EVT = { stream: ['Stream', '#8b5cf6'], video: ['Video', '#e42a6b'], nexkern: ['Nexkern', '#e2551f'], anders: ['Anders', '#2672ee'] };
 const PAGES = {
   overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], agenda: ['Agenda', 'calendar-blank', agenda], taken: ['Taken', 'check-square', taken], mail: ['Mail', 'envelope', mailPage],
-  live: ['Stream', 'broadcast', stagePage], streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], server: ['Server', 'hard-drives', servers], ideeen: ['Ideeën', 'lightbulb', ideeen], voorbeelden: ['Voorbeelden', 'image', voorbeelden],
+  live: ['Stream', 'broadcast', stagePage], streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], clips: ['Clips', 'film-strip', clipPage], server: ['Server', 'hard-drives', servers], ideeen: ['Ideeën', 'lightbulb', ideeen], voorbeelden: ['Voorbeelden', 'image', voorbeelden],
   nexkern: ['Nexkern', 'briefcase', nexkern], geld: ['Geld', 'wallet', geld],
   projecten: ['Projecten', 'kanban', projecten], documenten: ['Documenten', 'folder', documenten], plank: ['Plank', 'archive', plank],
   instellingen: ['Instellingen', 'gear-six', instellingen],
 };
 /** De zijbalk: per dag, content, zakelijk en de rest, met een lijntje ertussen. Instellingen staat altijd onderaan. */
-const SIDE = ['overzicht', 'vandaag', 'agenda', 'taken', 'mail', '|', 'live', 'streams', 'youtube', 'server', 'ideeen', 'voorbeelden', '|', 'nexkern', 'geld', '|', 'projecten', 'documenten', 'plank'];
+const SIDE = ['overzicht', 'vandaag', 'agenda', 'taken', 'mail', '|', 'live', 'streams', 'youtube', 'clips', 'server', 'ideeen', 'voorbeelden', '|', 'nexkern', 'geld', '|', 'projecten', 'documenten', 'plank'];
 const DOCK = PHONE ? ['overzicht', 'live', 'agenda', 'taken', 'voorbeelden', 'talk'] : ['overzicht', '|', 'live', 'streams', 'agenda', 'taken', 'voorbeelden', 'youtube', 'ideeen', 'documenten', '|', 'talk', 'now', 'shield'], DOCK_MAX = PHONE ? 6 : 13;
-const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], live: [0, 'c-red'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], server: [0, 'c-green'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
+const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], live: [0, 'c-red'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], server: [0, 'c-green'], clips: [0, 'c-pink'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
 
 /* ---------- raamwerk ---------- */
 /** Taken van Nexkern en taken uit je mail zijn niet voor kijkers. */
@@ -941,6 +942,7 @@ function sharePane() {
   load(); return { box, load, out, stop: () => { dead = true; }, forget: () => hub.alerts.forget().then(() => { toast('Uitgelogd bij Sound Alerts in de hub'); load(); }) };
 }
 /** Stand van de verbindingen. Op de iPhone komt die van de pc. */
+function clipPage() { return clipsPage({ hub, PHONE, S, save, rerender: () => page === 'clips' && !$('#layer').children.length && render(undefined, false), mic: canHear && micFor }); }
 function servers() {
   const P = serverPage({ hub, PHONE, hidden: () => !!set.streamMode, unhide: () => { muteUntilOff = true; streamMode(false); } }); cleanup = P.stop; return { body: P.body };
 }
@@ -1314,6 +1316,8 @@ async function pull(force) {
   if (JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]) !== old && !$('#layer').children.length) refresh('overzicht', 'youtube', 'streams', 'ideeen'); else if (live && !$('#layer').children.length) refresh('overzicht', 'streams'); else chrome();
 }
 hub.onData((name, value) => { if (name === 'previews' && value) newPreviews(value); if (name === 'wants' || value == null || (name === 'live' && !PHONE)) return; if (name === 'live' && value.off) value = null; if (name === 'stage') { S.stage = value; stageIn(); return; } if (PHONE && page === 'live' && name !== 'settings') { S[name] = value; if (name === 'cache') { checkMiles(); stage.onChange(); } return; } if (PHONE && name === 'twitch') linked = true; if (name === 'mail') { mail = { email: '', error: '', ...value }; if (page === 'mail' || page === 'vandaag') refresh(page); return; } if (value && name === 'nexkern') { value.leads ??= []; value.steps ??= []; } if (name === 'settings') { for (const k of Object.keys(set)) delete set[k]; Object.assign(set, value); document.documentElement.classList.toggle('dark', set.theme === 'dark'); } else S[name] = value; if (PHONE && name === 'cache') checkMiles(); if ((name !== 'cache' || PHONE) && page && page !== 'live' && !$('#layer').children.length && !document.querySelector('.fly,.draft') && !document.activeElement?.matches('#view input, #ask textarea')) render(undefined, false); });
+// Nieuwe clips verschijnen vanzelf. Kijk je net naar een clip, dan pas als je die sluit.
+if (!PHONE) { S.clips = await hub.clips.state().catch(() => null); hub.clips.on((v) => { S.clips = v; if (page === 'clips' && !$('#layer').children.length) render(undefined, false); }); }
 hub.mail.onChange((m) => { mail = m; if (page === 'mail' && mailOpen) chrome(); else if (!$('#layer').children.length) refresh('mail', 'vandaag'); });
 hub.mail.onAuth(async (r) => { mail = await hub.mail.state(); closeLayer(); toast(r.ok ? 'Gmail is gekoppeld' : 'Koppelen lukte niet: ' + r.why); refresh('mail', 'vandaag', 'instellingen'); });
 hub.cloud.onChange((s) => { cloud = s; if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); });

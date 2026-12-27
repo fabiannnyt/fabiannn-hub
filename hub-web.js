@@ -4,8 +4,8 @@ import { Cloud, pick, servers } from './ui/sync.js';
 const K = (n) => 'hub:' + n;
 const get = (n) => { try { return JSON.parse(localStorage.getItem(K(n))); } catch { return null; } };
 const put = (n, v) => { try { localStorage.setItem(K(n), JSON.stringify(v)); } catch { /* vol geheugen: de pc heeft alles nog */ } };
-const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses', 'money', 'shelf', 'asks', 'previews'];
-const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history', 'mail', 'stage'];
+const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses', 'money', 'shelf', 'asks', 'previews', 'clipnotes'];
+const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history', 'mail', 'stage', 'clips'];
 let onData = () => {}, onState = () => {}, timer = null, fast = 0;
 
 const local = {
@@ -33,10 +33,10 @@ function list(rel) {
   const az = (a, b) => a.name.localeCompare(b.name, 'nl'); return { rel, root, items: [...[...dirs.values()].sort(az), ...out.sort(az)] };
 }
 const DOC = /\.(md|txt|docx?|xlsx?|pptx?|pdf|png|jpe?g|webp|gif|mp4|mov|webm|mp3|wav|csv)$/i;
-async function fetchDoc(rel) {
+async function fetchDoc(rel, ms = 60000) {
   const id = crypto.randomUUID(); put('wants', [...local.read('wants'), { id, rel, at: Date.now(), state: 'vraag' }]);
-  fast = Date.now() + 60000; loop();
-  for (const end = Date.now() + 60000; Date.now() < end;) {
+  fast = Date.now() + ms; loop();
+  for (const end = Date.now() + ms; Date.now() < end;) {
     await new Promise((r) => setTimeout(r, 700)); const w = local.read('wants').find((x) => x.id === id);
     if (w?.state === 'klaar') { fast = 0; try { return await cloud.download(id); } catch { throw new Error('Downloaden lukte niet'); } }
     if (w?.state === 'fout') { fast = 0; throw new Error(w.why || 'Openen lukte niet'); }
@@ -73,9 +73,18 @@ async function media(id) {
   const url = URL.createObjectURL(await r.blob()); shown.set(id, url); return url;
 }
 
+/* clips: het plaatje blijft op de telefoon, en ook de laatste acht clips die je hebt bekeken */
+const clipUrl = new Map();
+async function kept(name, key, get, max) {
+  if (clipUrl.has(key)) return clipUrl.get(key); const c = await globalThis.caches?.open(name).catch(() => null), k = './media/' + key; let r = await c?.match(k);
+  if (!r) { if (!get) return null; r = new Response(await get(), { headers: { 'Content-Type': key.endsWith('.jpg') ? 'image/jpeg' : 'video/mp4' } }); await c?.put(k, r.clone()).catch(() => {}); for (const x of (await c?.keys() || []).slice(0, -max)) await c.delete(x); }
+  const url = URL.createObjectURL(await r.blob()); clipUrl.set(key, url); return url;
+}
+const clips = { photo: (id) => kept('clipfotos', `clip-${id}.jpg`, () => cloud.download(`clip-${id}.jpg`), 300), cached: (id) => kept('clips', id + '.mp4', null, 8).catch(() => null), light: (id) => kept('clips', id + '.mp4', () => fetchDoc('clip:' + id, 240000), 8), state: async () => get('clips'), on: () => {} };
+
 const no = async () => null;
 globalThis.hub = {
-  phone: true, push, media,
+  phone: true, push, media, clips,
   async all() {
     const d = Object.fromEntries([...BOTH, ...TAKE].map((n) => [n, get(n)]));
     if (d.live?.off) d.live = null; d.settings ??= {}; if (!d.settings.theme) d.settings.theme = 'dark'; return d;
@@ -85,7 +94,7 @@ globalThis.hub = {
   list: async (r) => list(r), recent: async (n) => files().list.filter((f) => DOC.test(f[0])).slice(0, n || 12).map(item),
   search: async (q) => { const w = q.toLowerCase().split(/\s+/); return files().list.filter((f) => w.every((x) => f[0].toLowerCase().includes(x))).slice(0, 60).map(item); },
   fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
-  cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); await globalThis.caches?.delete('voorbeelden'); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
+  cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); for (const n of ['voorbeelden', 'clips', 'clipfotos']) await globalThis.caches?.delete(n); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
   // Op de telefoon alleen afzender en onderwerp. De tekst blijft op de pc.
   wens: async (body) => (await cloud.call('/functions/v1/wens', { method: 'POST', token: await cloud.token(), body })).json(),
   server: (op, a) => servers(cloud, op, a),
