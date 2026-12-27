@@ -3,6 +3,8 @@ import { ChatCounter } from './chat.js';
 import { Live } from './live.js';
 import { serverPage } from './server.js';
 import { clipsPage } from './clips.js';
+import { rapportPage, keepYt, week, monday as weekStart, weekNr } from './rapport.js';
+import { shareSheet } from './deel.js';
 import { tiktokPage, tiktokCard, linkSheet as linkTiktok } from './tiktok.js';
 import { canHear, hear, heard, hush } from './ears.js';
 import { CATS, shiftMonth, monthOf, sums, series as months, byCat, cents, readBank } from './geld.js';
@@ -31,15 +33,15 @@ const TYPES = { youtube: ['YouTube', 'youtube-logo', 'pink'], tiktok: ['TikTok',
 const EVT = { stream: ['Stream', '#8b5cf6'], video: ['Video', '#e42a6b'], nexkern: ['Nexkern', '#e2551f'], anders: ['Anders', '#2672ee'] };
 const PAGES = {
   overzicht: ['Overzicht', 'squares-four', overzicht], vandaag: ['Vandaag', 'clock', vandaag], agenda: ['Agenda', 'calendar-blank', agenda], taken: ['Taken', 'check-square', taken], mail: ['Mail', 'envelope', mailPage],
-  live: ['Stream', 'broadcast', stagePage], streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], tiktok: ['TikTok', 'tiktok-logo', tiktoks], clips: ['Clips', 'film-strip', clipPage], server: ['Server', 'hard-drives', servers], ideeen: ['Ideeën', 'lightbulb', ideeen], voorbeelden: ['Voorbeelden', 'image', voorbeelden],
+  live: ['Stream', 'broadcast', stagePage], streams: ['Twitch', 'twitch-logo', streams], youtube: ['YouTube', 'youtube-logo', youtubePage], tiktok: ['TikTok', 'tiktok-logo', tiktoks], rapport: ['Cijfers', 'chart-bar', rapport], clips: ['Clips', 'film-strip', clipPage], server: ['Server', 'hard-drives', servers], ideeen: ['Ideeën', 'lightbulb', ideeen], voorbeelden: ['Voorbeelden', 'image', voorbeelden],
   nexkern: ['Nexkern', 'briefcase', nexkern], geld: ['Geld', 'wallet', geld],
   projecten: ['Projecten', 'kanban', projecten], documenten: ['Documenten', 'folder', documenten], plank: ['Plank', 'archive', plank],
   instellingen: ['Instellingen', 'gear-six', instellingen],
 };
 /** De zijbalk: per dag, content, zakelijk en de rest, met een lijntje ertussen. Instellingen staat altijd onderaan. */
-const SIDE = ['overzicht', 'vandaag', 'agenda', 'taken', 'mail', '|', 'live', 'streams', 'youtube', 'tiktok', 'clips', 'server', 'ideeen', 'voorbeelden', '|', 'nexkern', 'geld', '|', 'projecten', 'documenten', 'plank'];
+const SIDE = ['overzicht', 'vandaag', 'agenda', 'taken', 'mail', '|', 'live', 'streams', 'youtube', 'tiktok', 'rapport', 'clips', 'server', 'ideeen', 'voorbeelden', '|', 'nexkern', 'geld', '|', 'projecten', 'documenten', 'plank'];
 const DOCK = PHONE ? ['overzicht', 'live', 'agenda', 'taken', 'voorbeelden', 'talk'] : ['overzicht', '|', 'live', 'streams', 'agenda', 'taken', 'voorbeelden', 'youtube', 'ideeen', 'documenten', '|', 'talk', 'now', 'shield'], DOCK_MAX = PHONE ? 6 : 13;
-const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], live: [0, 'c-red'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], server: [0, 'c-green'], clips: [0, 'c-pink'], tiktok: [0, 'c-black'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
+const DOCK_LOOK = { overzicht: ['door-open', 'home'], streams: ['twitch-logo', 'c-purple'], agenda: [0, 'c-white'], taken: [0, 'c-orange'], voorbeelden: [0, 'c-purple'], youtube: [0, 'c-pink'], ideeen: [0, 'c-green'], documenten: [0, 'c-blue'], vandaag: [0, 'c-red'], mail: [0, 'c-blue'], live: [0, 'c-red'], projecten: [0, 'c-teal'], plank: [0, 'c-orange'], nexkern: [0, 'c-kern'], server: [0, 'c-green'], clips: [0, 'c-pink'], tiktok: [0, 'c-black'], rapport: [0, 'c-blue'], geld: [0, 'c-green'], talk: ['microphone', 'c-talk', 'Idee inspreken'], shield: ['eye', 'c-black', 'Streammodus'], licht: ['sun', 'c-black', 'Licht of donker'], zoek: ['magnifying-glass', 'c-black', 'Zoeken'], now: ['broadcast', 'c-black', 'Livestatus'], '|': ['minus', 'c-black', 'Streepje'] };
 
 /* ---------- raamwerk ---------- */
 /** Taken van Nexkern en taken uit je mail zijn niet voor kijkers. */
@@ -582,7 +584,15 @@ function youtubePage() {
 
 /* ---------- TikTok ---------- */
 let tt = { on: false };
-const ttOpts = { hub, PHONE, S, web, state: () => tt, rerender: () => page === 'tiktok' && render(undefined, false) };
+// Staat klaar, gaat aan zodra Fabiannn het voorbeeld goedkeurt.
+const SHARE = false, share = SHARE ? (o) => shareSheet({ S, set, PHONE, ...o }) : null;
+const ttOpts = { share, hub, PHONE, S, web, state: () => tt, rerender: () => page === 'tiktok' && render(undefined, false) };
+function rapport(arg) { return rapportPage({ share, S, go, web, open: arg, rerender: () => page === 'rapport' && render(undefined, false) }); }
+/** Eén melding per week, zodra de vorige week af is. De pc stuurt hem, de eerste keer dat de hub die week open is. */
+function weekReady() {
+  if (PHONE || tw().live) return; const now = weekStart(), last = set.weekTold; if (last === now) return; set.weekTold = now; save('settings'); if (!last) return;
+  const W = week(S, weekStart(now, -1)); hub.notify(`Je weekrapport van week ${weekNr(W.from)} staat klaar`, `Twitch ${nf(W.twitch.fol?.n || 0)} nieuwe volgers, YouTube ${nf(W.youtube.views)} en TikTok ${nf(W.tiktok.views)} weergaven op nieuwe video's`, 'rapport/week'); toast('Je weekrapport staat klaar', { label: 'Bekijken', run: () => go('rapport', { tab: 'week' }) });
+}
 function tiktoks(arg) { return tiktokPage({ ...ttOpts, open: arg?.video }); }
 
 /* ---------- agenda ---------- */
@@ -1311,8 +1321,8 @@ addEventListener('keydown', (e) => {
 async function pull(force) {
   const old = JSON.stringify([S.cache.youtube?.videos, S.cache.youtube?.subs, { ...S.cache.twitch, at: 0 }, S.twitch?.at, S.streams.length]);
   const jobs = [hub.twitch(set.twitch).then((t) => { t.followers ??= S.cache.twitch?.followers ?? null; S.cache.twitch = t; if (!t.live && S.cache.twitch) S.cache.twitch.viewers = 0; }).catch(() => {})];
-  if (force || Date.now() - (S.cache.youtube?.at || 0) > 10 * 6e4) jobs.push(hub.youtube(set.youtube).then((y) => { y.subs ??= S.cache.youtube?.subs ?? null; S.cache.youtube = y; }).catch(() => {}));
-  await Promise.all(jobs); hub.set('cache', S.cache); checkMiles();
+  if (force || Date.now() - (S.cache.youtube?.at || 0) > 10 * 6e4) jobs.push(hub.youtube(set.youtube).then((y) => { const more = y.more; delete y.more; y.subs ??= S.cache.youtube?.subs ?? null; S.cache.youtube = y; if (!PHONE && keepYt(S, more)) hub.set('history', S.history); }).catch(() => {}));
+  await Promise.all(jobs); hub.set('cache', S.cache); checkMiles(); weekReady();
   if (linked && (force || !S.twitch?.followAt || Date.now() - (S.twitch?.at || 0) > 15 * 6e4)) await hub.details(set.twitch).then((d) => { S.twitch = d; hub.set('twitch', d); if (keepVideos(S)) hub.set('history', S.history); }).catch(async () => { linked = await hub.linked(); });
   if (Date.now() - tw().at < 9e4) { const done = record(S, tw(), Date.now(), ytLive()?.viewers ?? null); if (done) { stSel = null; hub.notify('Je samenvatting staat klaar', `Gemiddeld ${nf(done.avg)} kijkers, piek ${nf(done.peak)}${done.gained > 0 ? `, ${done.gained} nieuwe volgers` : ''}`, 'streams'); setTimeout(() => pull(true), 6 * 6e4); } }
   stage.onChange(); const live = !!tw().live; if (!live) muteUntilOff = false;
@@ -1339,7 +1349,7 @@ if (PHONE) $('#head').after(askBar.el); applyBackdrop(); buildChrome(); $('#dock
 const fromHash = () => { const to = location.hash.slice(1); return PAGES[to.split('/')[0]] ? to : null; };
 /** Opent een pagina vanuit een melding, bijvoorbeeld agenda of voorbeelden/v12. Een nieuw voorbeeld kan nog onderweg zijn. */
 function openTo(to) {
-  const [id, item] = String(to).split('/'); if (!PAGES[id]) return; closeLayer(); go(id); if (id !== 'voorbeelden' || !item) return;
+  const [id, item] = String(to).split('/'); if (!PAGES[id]) return; closeLayer(); go(id, id === 'rapport' && item ? { tab: item } : undefined); if (id !== 'voorbeelden' || !item) return;
   let n = 0; const look = () => { if (page !== id || $('#layer').children.length) return; if (S.previews.some((p) => p.id === item)) openPreview(item); else if (n++ < 40) setTimeout(look, 500); }; setTimeout(look, 350);
 }
 if (PHONE) addEventListener('hashchange', () => { const to = fromHash(); if (to) { openTo(to); history.replaceState(null, '', location.pathname); } });

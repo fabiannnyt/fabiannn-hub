@@ -19,7 +19,7 @@ export function tiktokCard({ S, PHONE, pick, link }) {
     n && h('button.row.ttlast', { onclick: (e) => { e.stopPropagation(); pick(n.id); } }, h('span.dim', {}, 'Nieuwste'), h('span.cut.grow', {}, name(n)), h('b.num', {}, nf(n.views)))];
 }
 
-export function tiktokPage({ hub, PHONE, S, state, web, rerender, open }) {
+export function tiktokPage({ hub, PHONE, S, state, web, rerender, open, share }) {
   const T = S.tiktok, v = T?.videos || [], s = state();
   const refresh = async () => { const r = await hub.tiktok.pull(); toast(r.error || 'Bijgewerkt'); rerender(); };
   const tools = [T && h('button.pill', { onclick: () => web('https://www.tiktok.com/tiktokstudio') }, 'TikTok Studio', icon('arrow-up-right')), !PHONE && s.on && h('button.rb', { 'aria-label': 'Vernieuwen', title: 'Vernieuwen', onclick: refresh }, icon('arrow-clockwise')), !PHONE && T && h('button.rb', { 'aria-label': 'Koppeling', title: 'Koppeling', onclick: () => linkSheet({ hub, web, state, rerender }) }, icon('plugs'))].filter(Boolean);
@@ -40,7 +40,7 @@ export function tiktokPage({ hub, PHONE, S, state, web, rerender, open }) {
       h('div.tthead', {}, photo(x), h('div', {}, h('div.dim', { style: 'font-size:.8rem' }, `${dateNL(x.at, { weekday: 'long', day: 'numeric', month: 'long' })} om ${new Date(x.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}, ${len(x.dur)}`), h('div.big', { style: 'margin-top:.3rem' }, nf(x.views)), h('div.dim', {}, g ? `weergaven, ${plus(g.n)} ${sinds(g.since)}` : 'weergaven'), avg > 0 && v.length > 1 && h('div', { style: 'margin-top:.6rem;font-weight:580' }, x.views >= avg ? `${(x.views / avg).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} keer je gemiddelde` : `${Math.round((1 - x.views / avg) * 100)}% onder je gemiddelde`))),
       h('div.ttnums', {}, r('Likes', nf(x.likes), x.views ? pct((x.likes / x.views) * 100) + ' van de weergaven' : ''), r('Reacties', nf(x.comments)), r('Gedeeld', nf(x.shares)), r('Betrokken', x.views ? pct((acts(x) / x.views) * 100) : '?', tot ? `gemiddeld ${pct((act / tot) * 100)}` : '')),
       h('h3', {}, 'Weergaven per dag'), h('div.ttchart', {}, d.length < 2 ? h('div.dim', { style: 'line-height:1.5' }, 'De hub meet deze video sinds vandaag. Morgen zie je hier hoe hij groeit.') : lineChart(d.map((k) => ({ label: dateNL(noon(k)), value: H[k][0], title: dateNL(noon(k), { weekday: 'long', day: 'numeric', month: 'long' }), sub: `${nf(H[k][0])} weergaven, ${nf(H[k][1])} likes` })), { color: PINK, fit: true }))),
-      h('footer', {}, x.url && h('button.pill.w', { onclick: () => web(x.url) }, 'Bekijk op TikTok', icon('arrow-up-right')), h('button.pill', { onclick: closeLayer }, 'Sluiten'))));
+      h('footer', {}, share && h('button.pill', { onclick: () => share({ kind: 'tiktok', video: x.id }) }, 'Deelkaart'), x.url && h('button.pill.w', { onclick: () => web(x.url) }, 'Bekijk op TikTok', icon('arrow-up-right')), h('button.pill', { onclick: closeLayer }, 'Sluiten'))));
   }
   if (open) { const x = v.find((y) => y.id === open); if (x) setTimeout(() => openVideo(x), 260); }
   return { tools, body: [
