@@ -1,7 +1,7 @@
 // De pagina TikTok: je account, je groei per dag en de cijfers per video. De pc haalt ze op, de iPhone leest mee.
 import { h, icon, nf, short, big, ago, dateNL, empty, segment, layer, closeLayer, toast, lineChart, pad } from './core.js';
 
-const PINK = '#ff4d74', APPS = 'https://developers.tiktok.com/apps/', BACK = 'http://127.0.0.1:*/callback/', INFO = 'https://fabiannnyt.github.io/fabiannn-hub/privacy.html';
+const PINK = '#ff4d74', APPS = 'https://developers.tiktok.com/apps/', BACK = 'http://127.0.0.1:*/callback/', SITE = 'https://fabiannnyt.github.io/fabiannn-hub/', INFO = 'https://fabiannnyt.github.io/fabiannn-hub/privacy.html';
 const plain = (e) => String(e?.message || e).replace(/^.*Error: /, ''), pct = (n) => n.toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%', len = (s) => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
 const plus = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + nf(Math.abs(n)), noon = (d) => new Date(d + 'T12:00'), name = (v) => v.title || 'Video zonder tekst', acts = (v) => v.likes + v.comments + v.shares;
 /** Verschil tussen de laatste twee gemeten dagen, of null zolang er maar één dag is. */
@@ -51,7 +51,7 @@ export function linkSheet({ hub, web, state, rerender }) {
   const steps = [
     step(1, h('button.pill.w.sm', { onclick: () => web(APPS) }, 'Open TikTok for Developers', icon('arrow-up-right')), h('div', {}, 'Log in met je eigen TikTok en klik op ', b('Connect an app'), '. Als naam kun je ', b('Fabiannn Hub'), ' nemen.')),
     step(2, 'Zet de schakelaar naast de naam op ', b('Sandbox'), ' en klik op ', b('Create Sandbox'), '. Dan hoeft TikTok niets goed te keuren.'),
-    step(3, 'Vul de gegevens van de app in en kies bij Platforms alleen ', b('Desktop'), '. Vraagt TikTok om een link voor de voorwaarden of je privacy, gebruik dan deze:', copy(INFO)),
+    step(3, 'Vul de gegevens van de app in en kies bij Platforms alleen ', b('Desktop'), '. Vraagt TikTok om een link voor de voorwaarden of je privacy, gebruik dan deze:', copy(INFO), h('div', { style: 'margin-top:.5rem' }, 'Bij ', b('Web/Desktop URL'), ' hoort alleen de website van de hub:'), copy(SITE)),
     step(4, 'Voeg bij Products ', b('Login Kit'), ' toe. Kies daar bij Redirect URI het tabblad ', b('Desktop'), ', dus niet Web, en plak precies dit, met het sterretje en de laatste schuine streep:', copy(BACK)),
     step(5, 'Voeg bij Scopes deze twee toe. ', b('user.info.basic'), ' hoef je niet te zoeken, die hoort vanzelf bij Login Kit.', h('div.row', { style: 'flex-wrap:wrap;gap:.35rem' }, ['user.info.stats', 'video.list'].map((x) => copy(x)))),
     step(6, 'Klik op ', b('Apply changes'), '. Zonder die klik weet TikTok nog niets van wat je hebt ingevuld.'),
@@ -61,7 +61,7 @@ export function linkSheet({ hub, web, state, rerender }) {
   const keys = h('div', { style: 'display:flex;flex-direction:column;gap:.6rem' }, key, secret);
   // TikTok toont deze fout in de browser, de hub hoort er niets van. Daarom staat de uitleg hier.
   const help = h('details.tthelp', { open: s.key }, h('summary', {}, 'Zie je Something went wrong met redirect_uri?'), h('div.dim', {}, 'Dan herkent TikTok het adres van de hub niet. Kijk dit na en probeer het opnieuw:'), h('ul', {},
-    h('li', {}, 'De schakelaar bij TikTok staat op ', b('Sandbox'), ', en je sleutels komen daar ook vandaan.'), h('li', {}, 'Bij Platforms is ', b('Desktop'), ' aangevinkt.'), h('li', {}, 'Bij Login Kit staat dit adres op het tabblad ', b('Desktop'), ', precies zo:', copy(BACK)), h('li', {}, 'Je hebt daarna op ', b('Apply changes'), ' geklikt.')), h('button.pill.sm', { onclick: () => web(APPS) }, 'Open TikTok for Developers', icon('arrow-up-right')));
+    h('li', {}, 'De schakelaar bij TikTok staat op ', b('Sandbox'), ', en je sleutels komen daar ook vandaan.'), h('li', {}, 'Bij Products staat ', b('Login Kit'), '.'), h('li', {}, 'Bij Platforms is ', b('Desktop'), ' aangevinkt.'), h('li', {}, 'Bij Login Kit staat dit adres op het tabblad ', b('Desktop'), ', precies zo:', copy(BACK)), h('li', {}, 'Je hebt daarna op ', b('Apply changes'), ' geklikt.')), h('button.pill.sm', { onclick: () => web(APPS) }, 'Open TikTok for Developers', icon('arrow-up-right')));
   const body = s.on ? [h('div.dim', { style: 'line-height:1.5' }, 'Gekoppeld. De hub kijkt elk half uur mee en kan alleen lezen. Als je ontkoppelt blijven je gemeten cijfers bewaard.'), h('button.pill', { style: 'align-self:flex-start', onclick: async () => { await hub.tiktok.unlink(); closeLayer(); toast('TikTok is ontkoppeld'); rerender(); } }, 'Ontkoppelen')]
     : s.key ? [h('div', { style: 'line-height:1.5' }, s.error || 'Je sleutels zijn bewaard. Log in bij TikTok en geef toestemming, dan komen je cijfers binnen.'), h('button.pill.w', { style: 'align-self:flex-start', onclick: () => go(true) }, icon('tiktok-logo'), 'Inloggen bij TikTok'), help, h('details', {}, h('summary.dim', {}, 'Alle stappen nog eens bekijken'), h('div.ttsteps', {}, ...steps)), h('details', {}, h('summary.dim', {}, 'Andere sleutels gebruiken'), h('div', { style: 'height:.6rem' }), keys, h('button.pill', { style: 'margin-top:.6rem', onclick: () => go() }, 'Koppelen met deze sleutels'))]
       : [h('div.dim', { style: 'line-height:1.5' }, 'Eénmalig, ongeveer tien minuten. De hub kan daarna alleen meelezen en niets plaatsen.'), ...steps, keys, help];
