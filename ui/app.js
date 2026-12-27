@@ -584,8 +584,7 @@ function youtubePage() {
 
 /* ---------- TikTok ---------- */
 let tt = { on: false };
-// Staat klaar, gaat aan zodra Fabiannn het voorbeeld goedkeurt.
-const SHARE = false, share = SHARE ? (o) => shareSheet({ S, set, PHONE, ...o }) : null;
+const share = (o) => shareSheet({ S, set, PHONE, ...o });
 const ttOpts = { share, hub, PHONE, S, web, state: () => tt, rerender: () => page === 'tiktok' && render(undefined, false) };
 function rapport(arg) { return rapportPage({ share, S, go, web, open: arg, rerender: () => page === 'rapport' && render(undefined, false) }); }
 /** Eén melding per week, zodra de vorige week af is. De pc stuurt hem, de eerste keer dat de hub die week open is. */
