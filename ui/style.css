@@ -312,3 +312,6 @@ select.in{appearance:none;-webkit-appearance:none;background-image:url("data:ima
 .stil .rkr,.stil .rkn{display:none}.rkz{margin:auto}
 /* volle koppen zoals die van de agenda: de praatbalk geeft als eerste ruimte af */
 @media (min-width:1200px){.namen #head .ask{min-width:6.5rem}.namen #head .ask:not(:focus-within) *{white-space:nowrap}}
+
+/* werkagenda */
+.werkt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; user-select: text; -webkit-user-select: text; }
