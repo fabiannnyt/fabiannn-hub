@@ -72,3 +72,14 @@ select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem}
 .planh{flex-wrap:wrap}.planh h3{flex:1 0 100%}
 .rpsay,.rpwins,.rpg3,.rpdims{grid-template-columns:minmax(0,1fr)!important}.rpsay{gap:1.1rem}.rptr{grid-template-columns:1.5fr repeat(4,1fr);gap:.3rem;padding:.5rem .2rem;font-size:.78rem}.rptr.rphead{font-size:.64rem}.rpw{display:block;margin:0;font-size:.68rem}
 .dkcv{max-height:calc(100dvh - 21rem)}
+
+.nug,.tkc{grid-template-columns:minmax(0,1fr)}.nu1>.row .dim{display:none}
+.rest{grid-template-columns:minmax(0,1fr)}.rest>.card{min-height:0}.rbig{font-size:1.75rem}.rfs{grid-template-columns:1fr 1fr}
+
+/* ideeën onder elkaar in plaats van zijwaarts vegen */
+.board{flex-direction:column;overflow:visible;min-height:0;margin:0;padding:0}.col{flex:none}.col .list{min-height:0}.col header{padding-bottom:.6rem}.col header .rb{width:2.3rem;height:2.3rem;margin:-.4rem -.2rem -.4rem 0}.col.leeg header{padding-bottom:0}.col.leeg{padding-bottom:.85rem}
+
+.rk.tel .rkr{flex:none}.rk.tel .rkw{position:static;gap:.75rem;grid-auto-rows:auto}.rk.tel .rks0{aspect-ratio:1/1.02}.rk.tel .rks0.groot{aspect-ratio:1/1.12;grid-row:auto;touch-action:pan-y}.rk.tel .groot .rks{font-size:.86rem;padding:.75rem .85rem}.rk.tel .groot .rkname{font-size:.95rem}.rk.tel .groot .rkv{padding:.8rem .85rem .9rem;gap:.7rem}.rk.tel .groot .rkkit b{font-size:1.35rem}.rk.tel .rks0:not(.groot) .rkkit span{display:none}
+.rk.tel .rkn{order:-1;height:2.2rem}.rk.tel .rke{font-size:.8rem;padding:0 .8rem}.rk.tel .rke .dim{display:none}
+.rk.tel{padding:0}.rk.tel .rks0:not(.groot) .rkp,.rk.tel .rks0:not(.groot) .rkcam{display:none}.rk.tel .rks0:not(.groot) .rkname{font-size:.7rem}.rk.tel .rks0:not(.groot) .rkv{gap:.35rem;padding:.5rem .6rem}.rk.tel .rks0:not(.groot) .rks{padding:.55rem .6rem}
+#view [style*="repeat(5,1fr)"]:has(.swatch){grid-template-columns:repeat(3,minmax(0,1fr))!important}.swatch{min-width:0;overflow:hidden}
