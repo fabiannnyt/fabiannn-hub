@@ -1,3 +1,4 @@
+import { capture, settle, enter, glide } from './vloei.js';
 import { $, h, svg, icon, nf, short, uid, pad, iso, dateNL, ago, countUp, big, type, lineChart, donut, toast, layer, closeLayer, sheet, segment, empty, reduced, motion } from './core.js';
 import { ChatCounter } from './chat.js';
 import { Live } from './live.js';
@@ -201,6 +202,7 @@ function chrome() {
     const id = b.dataset.p, c = badge[id]?.() || 0; b.classList.toggle('on', id === page);
     b.querySelectorAll('.bdg,.pip').forEach((x) => x.remove()); if (c) b.append(h('span.bdg', {}, c > 99 ? '99+' : c), h('span.pip'));
   }
+  const on = $('#rail button.on'); if (on?.offsetWidth && !rowHeld) { let m = $('#rail .ron'); if (!m) $('#rail').prepend((m = h('i.ron'))); const top = on.offsetTop + 'px'; m.style.height = on.offsetHeight + 'px'; if (m.style.top !== top) { m.style.top = top; glide('rail', m, { x: 0, y: on.offsetTop, width: m.offsetWidth }); } }
   for (const b of document.querySelectorAll('#dock .d[data-p]')) { const c = badge[b.dataset.p]?.() || 0, o = b.querySelector('.n'); if (!c) o?.remove(); else if (o) o.textContent = c > 99 ? '99+' : c; else b.append(h('span.n', {}, c > 99 ? '99+' : c)); }
   const more = $('#more'); if (more) { more.querySelector('.n')?.remove(); if (toJudge().length && !dockList().includes('voorbeelden')) more.append(h('span.n', {}, toJudge().length)); }
   const a = $(`#dock .d[data-p="${page}"]`), ind = $('#ind'); ind.style.opacity = a?.offsetWidth ? 1 : 0; if (a?.offsetWidth) ind.style.transform = `translateX(${a.offsetLeft + a.offsetWidth / 2 - ind.offsetWidth / 2}px)`;
@@ -210,18 +212,19 @@ function chrome() {
   if (dockEdit) dockMarks();
 }
 
-let going = 0;
+let going = 0, way = 1;
 async function go(id, arg) {
   const my = ++going, head = $('#head'), view = $('#view');
-  if (page && page !== id && !reduced.matches) { head.classList.add('leave'); view.classList.add('leave'); await new Promise((r) => setTimeout(r, 140)); if (my !== going) return; }
+  if (page && page !== id && !reduced.matches) { const l = [...document.querySelectorAll('#rail [data-p]')].map((x) => x.dataset.p); way = l.indexOf(id) < l.indexOf(page) ? -1 : 1; view.style.setProperty('--ey', way < 0 ? '-1.1rem' : '1.1rem'); head.classList.add('leave'); view.classList.add('leave'); await new Promise((r) => setTimeout(r, 120)); if (my !== going) return; }
   const fresh = page !== id; page = id;
   render(arg, fresh);
 }
 function render(arg, fresh = true) {
   const p = PAGES[page], view = $('#view'), top = view.scrollTop;
+  const swap = !fresh && motion.dir, was = fresh || swap ? null : capture(view);
   view.onscroll = null; cleanup?.(); cleanup = null;
   $('#head').classList.remove('leave'); view.classList.remove('leave');
-  motion.still = !fresh; paintTheme();
+  motion.still = !fresh && !swap; view.classList.toggle('still', motion.still); paintTheme();
   const { title = p[0], tools = [], body } = p[2](arg);
   const h1 = h('h1', { 'aria-label': title }, title), typing = document.activeElement === askBar.box;
   $('#head').replaceChildren(h('span.badge', {}, icon(p[1])), h1, PHONE ? h('span.grow') : askBar.el, ...tools.filter(Boolean),
@@ -231,7 +234,7 @@ function render(arg, fresh = true) {
     h('button', { 'aria-label': 'Instellingen', onclick: () => go('instellingen') }, h('img.ava', { src: 'assets/avatar.png', alt: '' })));
   if (typing) askBar.box.focus(); askBar.paint();
   view.replaceChildren(...[body].flat(9).filter(Boolean)); requestAnimationFrame(() => requestAnimationFrame(() => (motion.still = false))); if (fresh) type(h1, title);
-  if (!fresh) { view.querySelectorAll('.pop,.rise').forEach((e) => (e.style.animation = 'none')); view.scrollTop = top; } else view.scrollTop = 0;
+  if (!fresh) { view.querySelectorAll('.pop,.rise').forEach((e) => (e.style.animation = 'none')); view.scrollTop = top; settle(was, view); } else { view.scrollTop = 0; enter(view, way); }
   chrome();
 }
 let cleanup = null;
@@ -1429,7 +1432,7 @@ addEventListener('resize', chrome); document.fonts.ready.then(chrome);
 if (!PHONE) { chat.set(set.twitch); pull(); setInterval(pull, 60000); }
 if (!PHONE && !set.shortcut && !set.asked) setTimeout(() => { set.asked = true; save('settings'); toast('Wil je de hub op je bureaublad?', { label: 'Ja, graag', run: makeShortcut }); }, 4500);
 navigator.serviceWorker?.addEventListener('message', (e) => { if (PHONE && e.data?.open) openTo(e.data.open); });
-if (!PHONE) { hub.onOpen(openTo); hub.alerts.onGoogle(() => googled?.()); hub.stage.on((m) => { if (m.t === 'chat') tallyYt(); stage.pc(m); }); hub.stage.onAuth((r) => { toast(r.ok ? 'YouTube is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (!$('.sheet') && !$('#layer').children.length) linksSheet(); }); hub.stage.state().then((x) => stage.pc({ t: 'state', state: x })); stage.onChange = shareStage; } else stageIn();
+if (!PHONE) { hub.onOpen(openTo); hub.alerts.onGoogle(() => googled?.()); hub.stage.on((m) => { if (m.t === 'chat') tallyYt(); stage.pc(m); }); hub.stage.onAuth((r) => { toast(r.ok ? 'YouTube is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (!$('#layer').children.length) linksSheet(); }); hub.stage.state().then((x) => stage.pc({ t: 'state', state: x })); stage.onChange = shareStage; } else stageIn();
 const prepTurn = () => { if (!cloud.on || cloud.status === 'gelijk') prepare(); };
 setTimeout(checkMiles, 6000); setTimeout(firstShelf, 9000); setInterval(firstShelf, 60000);
 setTimeout(prepTurn, PHONE ? 12000 : 5000); setInterval(prepTurn, 30 * 6e4);

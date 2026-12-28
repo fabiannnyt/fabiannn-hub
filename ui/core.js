@@ -1,10 +1,11 @@
 import { heard } from './ears.js';
 import P from './icons.js';
+import { motion, swipe, glide, ghost } from './vloei.js';
+export { motion };
 const NS = 'http://www.w3.org/2000/svg';
 export const $ = (s, r = document) => r.querySelector(s);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** Geen beweging bij de Windows-instelling, en ook niet als een pagina alleen ververst. */
-export const motion = { still: false };
 export const reduced = { get matches() { return calm.matches || motion.still; } };
 
 /** Bouwt een element. Tekst gaat altijd via textContent, zodat chatberichten nooit als HTML draaien. */
@@ -142,7 +143,7 @@ export function toast(text, action) {
   setTimeout(bye, action ? 9000 : 3000);
 }
 let back = null;
-export function closeLayer() { $('#layer').replaceChildren(); back?.focus?.(); back = null; }
+export function closeLayer() { ghost([...$('#layer').children]); $('#layer').replaceChildren(); back?.focus?.(); back = null; }
 export function layer(...kids) { back = document.activeElement; $('#layer').replaceChildren(h('div.veil', { onclick: closeLayer }), ...kids); }
 
 /** Zijvenster om iets toe te voegen of te bewerken. Velden: {key,label,kind,options,ph} */
@@ -168,10 +169,10 @@ export function sheet({ title, fields, value, save, remove, extra, after }) {
   layer(el); setTimeout(() => body.querySelector('.in')?.focus(), 60);
 }
 export function segment(options, cur, pick) {
-  const i = h('i'), el = h('div.seg');
+  const i = h('i'), el = h('div.seg'), key = options.map((o) => o[1]).join('|'); let at = String(cur);
   const place = (id) => [...el.querySelectorAll('button')].forEach((b) => { const on = b.dataset.id === String(id); b.classList.toggle('on', on); if (on) { i.style.left = b.offsetLeft + 'px'; i.style.width = b.offsetWidth + 'px'; } });
-  el.append(i, ...options.map(([id, l]) => h('button', { 'data-id': id, onclick: () => { place(id); pick(id); } }, l)));
-  requestAnimationFrame(() => { i.style.transition = 'none'; place(cur); requestAnimationFrame(() => (i.style.transition = '')); });
+  el.append(i, ...options.map(([id, l]) => h('button', { 'data-id': id, onclick: () => { const l = options.map((o) => String(o[0])), dir = Math.sign(l.indexOf(String(id)) - l.indexOf(at)); at = String(id); place(id); swipe(el, dir, () => pick(id)); } }, l)));
+  requestAnimationFrame(() => { i.style.transition = 'none'; place(at); glide(key, i, { x: i.offsetLeft, y: 0, width: i.offsetWidth }); requestAnimationFrame(() => (i.style.transition = '')); });
   return el;
 }
 export const empty = (ic, t, s) => h('div.empty', {}, icon(ic), h('b', {}, t), s && h('div', {}, s));

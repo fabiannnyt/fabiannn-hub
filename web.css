@@ -83,3 +83,6 @@ select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem}
 .rk.tel .rkn{order:-1;height:2.2rem}.rk.tel .rke{font-size:.8rem;padding:0 .8rem}.rk.tel .rke .dim{display:none}
 .rk.tel{padding:0}.rk.tel .rks0:not(.groot) .rkp,.rk.tel .rks0:not(.groot) .rkcam{display:none}.rk.tel .rks0:not(.groot) .rkname{font-size:.7rem}.rk.tel .rks0:not(.groot) .rkv{gap:.35rem;padding:.5rem .6rem}.rk.tel .rks0:not(.groot) .rks{padding:.55rem .6rem}
 #view [style*="repeat(5,1fr)"]:has(.swatch){grid-template-columns:repeat(3,minmax(0,1fr))!important}.swatch{min-width:0;overflow:hidden}
+
+/* Vensters schuiven op de iPhone naar beneden weg. */
+.ghost.bye>:is(.sheet,.more){animation:zak .26s cubic-bezier(.4,0,.8,.4) forwards!important}@keyframes zak{to{transform:translateY(100%)}}
