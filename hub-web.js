@@ -82,6 +82,40 @@ async function kept(name, key, get, max) {
 }
 const clips = { photo: (id) => kept('clipfotos', `clip-${id}.jpg`, () => cloud.download(`clip-${id}.jpg`), 300), cached: (id) => kept('clips', id + '.mp4', null, 8).catch(() => null), light: (id) => kept('clips', id + '.mp4', () => fetchDoc('clip:' + id, 240000), 8), state: async () => get('clips'), on: () => {} };
 
+/* een clip in volle kwaliteit: de pc zet hem in stukken klaar, hier worden ze weer één video om in Foto's te bewaren */
+const heelIn = new Map(), tell = () => onData('wants', local.read('wants')), rust = (ms) => new Promise((r) => setTimeout(r, ms));
+const heel = {
+  async stuur(id) { const rel = 'heel:' + id, l = local.read('wants'), was = l.find((w) => w.rel === rel && ['vraag', 'bezig', 'klaar'].includes(w.state)); if (was) return was.id; const w = { id: crypto.randomUUID(), rel, at: Date.now(), state: 'vraag', van: 'tel' }; put('wants', [...l.filter((x) => x.rel !== rel || x.state === 'weg'), w]); tell(); loop(); return w.id; },
+  have: (id) => heelIn.get(id)?.parts.length || 0, file: (id) => heelIn.get(id)?.file || null, busy: (id) => !!heelIn.get(id)?.run,
+  /** Haalt de stukken op zodra ze er zijn, ook als de pc nog bezig is met de rest. */
+  get(id) {
+    const g = heelIn.get(id) || { parts: [], file: null, run: null }; heelIn.set(id, g); if (g.file) return Promise.resolve(g.file);
+    return (g.run ??= (async () => {
+      let quiet = Date.now(), bad = 0; fast = quiet + 5000; loop(); tell();
+      for (;;) {
+        fast = Date.now() + 5000; const w = local.read('wants').find((x) => x.id === id); if (!w || w.state === 'weg') throw new Error('Versturen is gestopt'); if (w.state === 'fout') throw new Error(w.why || 'Versturen lukte niet');
+        if (w.n && g.parts.length < Math.min(w.done || 0, w.n)) {
+          try { g.parts.push(await cloud.download(`${id}-${g.parts.length}`)); bad = 0; tell(); } catch { if (++bad > 6) throw new Error('Ophalen lukte niet. Heb je goed internet?'); await rust(1500); }
+          quiet = Date.now(); continue;
+        }
+        if (w.n && w.state === 'klaar' && g.parts.length === w.n) { const file = new File(g.parts, w.name, { type: w.type }); if (file.size !== w.size) { g.parts = []; throw new Error('De clip kwam niet heel aan. Probeer het opnieuw.'); } g.file = file; return file; }
+        if (w.state === 'vraag' && Date.now() - quiet > 60e3) { heel.stop(id); throw new Error('Je pc antwoordt niet. Staat hij aan met de hub open?'); }
+        await rust(700);
+      }
+    })().finally(() => { g.run = null; setTimeout(tell, 0); }));
+  },
+  /** Opent het deelmenu van de iPhone. Daar staat Bewaar video. Moet meteen na een tik. */
+  async bewaar(id) {
+    const f = heelIn.get(id)?.file; if (!f) throw new Error('De clip is er nog niet');
+    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'AbortError') return false; throw new Error('Bewaren lukte niet. Probeer het nog eens.'); } }
+    else { const u = URL.createObjectURL(f); Object.assign(document.createElement('a'), { href: u, download: f.name }).click(); setTimeout(() => URL.revokeObjectURL(u), 60e3); }
+    return true;
+  },
+  /** Klaar of gestopt: hier en online weg. */
+  stop(id) { const w = local.read('wants').find((x) => x.id === id); heelIn.delete(id); if (!w) return tell(); put('wants', local.read('wants').map((x) => (x.id === id ? { ...x, state: 'weg' } : x))); tell(); if (w.done) cloud.discard([...Array(w.done)].map((_, i) => `${id}-${i}`)).catch(() => {}); loop(); },
+};
+Object.assign(clips, { heel, stuur: heel.stuur, stop: async (id) => heel.stop(id) });
+
 const tiktok = { photo: (id) => kept('tiktok', `tt-${id}.jpg`, () => cloud.download(`tt-${id}.jpg`), 80), state: async () => ({ on: false }), on: () => {}, onAuth: () => {} };
 
 const no = async () => null;
