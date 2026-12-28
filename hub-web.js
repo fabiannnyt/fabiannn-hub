@@ -114,6 +114,27 @@ const heel = {
   /** Klaar of gestopt: hier en online weg. */
   stop(id) { const w = local.read('wants').find((x) => x.id === id); heelIn.delete(id); if (!w) return tell(); put('wants', local.read('wants').map((x) => (x.id === id ? { ...x, state: 'weg' } : x))); tell(); if (w.done) cloud.discard([...Array(w.done)].map((_, i) => `${id}-${i}`)).catch(() => {}); loop(); },
 };
+/* een bestand van de telefoon naar de pc, ook in stukken. Staat de pc uit, dan blijft het een dag klaarstaan. */
+const STUK = 16e6, bekend = new Map();
+const naarPc = {
+  max: 400e6, blob: (id) => bekend.get(id),
+  async stuur(f) {
+    if (!f.size) throw new Error('Dit bestand is leeg'); if (f.size > naarPc.max) throw new Error('Dit bestand is te groot (meer dan 400 MB)');
+    const open = local.read('wants').filter((w) => (/^heel:/.test(w.rel) || w.rel === 'pc') && ['vraag', 'bezig', 'klaar'].includes(w.state)); if (open.reduce((n, w) => n + (w.size || 0), 0) + f.size > 420e6) throw new Error('Er is al veel onderweg. Wacht even tot dat binnen is.');
+    const id = crypto.randomUUID(), n = Math.ceil(f.size / STUK), pad = (x) => String(x).padStart(2, '0'), d = new Date(), ext = (/\.[a-z0-9]{1,8}$/i.exec(f.name) || [''])[0], name = /^image\.|^\.|^$/i.test(f.name) ? `iPhone ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}${ext || '.jpg'}` : f.name;
+    const set = (v) => { const l = local.read('wants'), w = l.find((x) => x.id === id); if (!w || w.state === 'weg') return false; put('wants', l.map((x) => (x.id === id ? { ...x, ...v } : x))); tell(); return true; };
+    put('wants', [...local.read('wants'), { id, rel: 'pc', van: 'tel', at: Date.now(), state: 'bezig', name, size: f.size, n, done: 0 }]); tell();
+    try {
+      for (let i = 0; i < n; i++) {
+        fast = Date.now() + 8000; const b = await f.slice(i * STUK, (i + 1) * STUK).arrayBuffer();
+        for (let t = 1; ; t++) try { await cloud.upload(`${id}-${i}`, b, 'application/octet-stream'); break; } catch (e) { if (t > 5) throw new Error('Versturen lukte niet. Heb je goed internet?'); await rust(t * 1500); }
+        if (!set({ done: i + 1, ...(i + 1 === n ? { state: 'klaar', at: Date.now() } : {}) })) { cloud.discard([...Array(i + 1)].map((_, k) => `${id}-${k}`)).catch(() => {}); return null; } loop();
+      }
+      return id;
+    } catch (e) { heel.stop(id); throw e; }
+  },
+  stop: (id) => heel.stop(id),
+};
 Object.assign(clips, { heel, stuur: heel.stuur, stop: async (id) => heel.stop(id) });
 
 const tiktok = { photo: (id) => kept('tiktok', `tt-${id}.jpg`, () => cloud.download(`tt-${id}.jpg`), 80), state: async () => ({ on: false }), on: () => {}, onAuth: () => {} };
@@ -129,7 +150,7 @@ globalThis.hub = {
   web: async (u) => { if (/^https:\/\//.test(u)) window.open(u, '_blank', 'noopener'); },
   list: async (r) => list(r), recent: async (n) => files().list.filter((f) => DOC.test(f[0])).slice(0, n || 12).map(item),
   search: async (q) => { const w = q.toLowerCase().split(/\s+/); return files().list.filter((f) => w.every((x) => f[0].toLowerCase().includes(x))).slice(0, 60).map(item); },
-  fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
+  naarPc, fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
   cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); for (const n of ['voorbeelden', 'clips', 'clipfotos', 'tiktok']) await globalThis.caches?.delete(n); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
   // Op de telefoon alleen afzender en onderwerp. De tekst blijft op de pc.
   wens: async (body) => (await cloud.call('/functions/v1/wens', { method: 'POST', token: await cloud.token(), body })).json(),

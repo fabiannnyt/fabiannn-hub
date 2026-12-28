@@ -5,12 +5,12 @@ import { $, h, icon, iso, dateNL, pad, empty, segment, layer, closeLayer, toast,
 const STATE = { nieuw: ['Te bekijken', '#5aa7ff'], monteren: ['Monteren', '#ffb340'], klaar: ['Klaar', '#4fd08a'], nee: ['Niet gebruiken', '#8d8791'] };
 const len = (s) => (s ? `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}` : ''), at = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 const plain = (e) => String(e?.message || e).replace(/^.*Error: /, '');
-const title = (x) => (/^\d{4}-\d\d-\d\d[ _]\d\d-\d\d/.test(x.name) ? `Clip van ${at(x.time)}` : x.name), mb = (n) => `${Math.round(n / 1e6)} MB`;
+export const title = (x) => (/^\d{4}-\d\d-\d\d[ _]\d\d-\d\d/.test(x.name) ? `Clip van ${at(x.time)}` : x.name), mb = (n) => `${Math.round(n / 1e6)} MB`;
 export function dayName(d) { const t = new Date(d + 'T12:00'), y = new Date(); if (d === iso(y)) return 'Vandaag'; y.setDate(y.getDate() - 1); return d === iso(y) ? 'Gisteren' : dateNL(t, { weekday: 'long', day: 'numeric', month: 'long', ...(t.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }); }
 let only = 'alles';
 const isKlaar = (x) => !!x.klaar;
 
-export function clipsPage({ hub, PHONE, S, save, rerender, mic }) {
+export function clipsPage({ hub, PHONE, S, save, rerender, mic, start: first }) {
   const box = S.clips, l = (box?.list || []).slice(), note = (id) => S.clipnotes.find((n) => n.id === id), stateOf = (x) => (isKlaar(x) ? 'klaar' : note(x.id)?.state || 'nieuw');
   const put = (id, v) => { const n = note(id); if (n) Object.assign(n, v); else S.clipnotes.push({ id, state: 'nieuw', note: '', ...v }); save('clipnotes'); };
   const photo = (x) => { const el = h('div.cpic', {}, icon('film-strip')); if (x.pic) hub.clips.photo(x.id).then((src) => el.prepend(h('img', { src, alt: '', draggable: false, loading: 'lazy', onload: (e) => e.target.classList.add('vis'), onerror: (e) => e.target.remove() }))).catch(() => {}); return el; };
@@ -32,7 +32,7 @@ export function clipsPage({ hub, PHONE, S, save, rerender, mic }) {
   const pick = async () => { try { if (await hub.clips.pick(only === 'klaar')) { toast('Map gekozen'); S.clips = await hub.clips.state(); rerender(); } } catch (e) { toast(plain(e)); } };
 
   function open(id) {
-    let x, video = null, turn = 0; const order = shown().map((y) => y.id), stage = h('div.stage'), side = h('div.body'), foot = h('footer'), head = h('span'), count = h('span.count');
+    let x, video = null, turn = 0; const order = (shown().some((y) => y.id === id) ? shown() : l).map((y) => y.id), stage = h('div.stage'), side = h('div.body'), foot = h('footer'), head = h('span'), count = h('span.count');
     const back = h('button.vnav.l', { 'aria-label': 'Vorige clip', onclick: () => step(-1) }, icon('caret-left')), next = h('button.vnav.r', { 'aria-label': 'Volgende clip', onclick: () => step(1) }, icon('caret-right'));
     const step = (d) => { const i = order.indexOf(x.id) + d; if (order[i]) show(order[i]); };
     const words = (t, sub) => h('div.empty', {}, icon('film-strip'), h('b', {}, t), sub && h('div', {}, sub));
@@ -67,6 +67,7 @@ export function clipsPage({ hub, PHONE, S, save, rerender, mic }) {
     const ob = new MutationObserver(() => { if (el.isConnected) return; ob.disconnect(); turn++; video?.pause(); video?.removeAttribute('src'); video?.load(); setTimeout(rerender, 0); }); ob.observe($('#layer'), { childList: true });
   }
   fill();
+  if (first) setTimeout(() => open(first), 60);
   const rij = heelRij({ hub, PHONE, S, photo });
   const seg = segment([['alles', 'Alles'], ['nieuw', 'Te bekijken'], ['monteren', 'Monteren'], ['klaar', 'Klaar']], only, (v) => { only = v; fill(); });
   return { tools: PHONE ? [] : [seg, h('button.rb', { 'aria-label': 'Andere map kiezen', title: 'Andere map kiezen', onclick: pick }, icon('gear-six')), h('button.pill.w', { onclick: () => hub.clips.folder(only === 'klaar') }, icon('folder-open'), 'Map openen')], body: PHONE ? [h('div.cseg', {}, seg), rij, out] : [rij, out] };
