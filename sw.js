@@ -1,6 +1,6 @@
 // Bewaart alleen de app zelf, zodat hij ook zonder internet opent. Gegevens gaan hier nooit langs.
-const V = 'hub-25480b9812';
-const FILES = ['./', 'web.css', 'boot.js', 'hub-web.js', 'manifest.webmanifest', 'ui/style.css', 'ui/app.js', 'ui/core.js', 'ui/vloei.js', 'ui/icons.js', 'ui/stats.js', 'ui/chat.js', 'ui/live.js', 'ui/server.js', 'ui/clips.js', 'ui/heel.js', 'ui/naarpc.js', 'ui/tiktok.js', 'ui/werk.js', 'ui/rapport.js', 'ui/deel.js', 'ui/ears.js', 'ui/sync.js', 'ui/when.js', 'ui/miles.js', 'ui/geld.js', 'ui/model.js', 'assets/inter.woff2', 'assets/backdrop.jpg', 'assets/avatar.png', 'assets/icon.png', 'assets/apple-icon.png'];
+const V = 'hub-d6aca1080a';
+const FILES = ['./', 'web.css', 'boot.js', 'hub-web.js', 'manifest.webmanifest', 'ui/style.css', 'ui/app.js', 'ui/core.js', 'ui/vloei.js', 'ui/icons.js', 'ui/stats.js', 'ui/chat.js', 'ui/live.js', 'ui/server.js', 'ui/clips.js', 'ui/heel.js', 'ui/naarpc.js', 'ui/snel.js', 'ui/tiktok.js', 'ui/werk.js', 'ui/rapport.js', 'ui/deel.js', 'ui/ears.js', 'ui/sync.js', 'ui/when.js', 'ui/miles.js', 'ui/geld.js', 'ui/model.js', 'assets/inter.woff2', 'assets/backdrop.jpg', 'assets/avatar.png', 'assets/icon.png', 'assets/apple-icon.png'];
 addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', (e) => e.waitUntil(caches.keys().then(async (k) => {
   const old = k.filter((x) => x.startsWith('hub-') && x !== V); await Promise.all(old.map((x) => caches.delete(x))); await clients.claim();

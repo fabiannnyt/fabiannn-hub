@@ -86,3 +86,4 @@ select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem}
 
 /* Vensters schuiven op de iPhone naar beneden weg. */
 .ghost.bye>:is(.sheet,.more){animation:zak .26s cubic-bezier(.4,0,.8,.4) forwards!important}@keyframes zak{to{transform:translateY(100%)}}
+.snel{grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem}.snsp{grid-column:span 2}.sntile{padding:.5rem .7rem}

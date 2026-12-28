@@ -5,14 +5,14 @@ const K = (n) => 'hub:' + n;
 const get = (n) => { try { return JSON.parse(localStorage.getItem(K(n))); } catch { return null; } };
 const put = (n, v) => { try { localStorage.setItem(K(n), JSON.stringify(v)); } catch { /* vol geheugen: de pc heeft alles nog */ } };
 const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses', 'money', 'shelf', 'asks', 'previews', 'clipnotes'];
-const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history', 'mail', 'stage', 'clips', 'tiktok', 'werk'];
+const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history', 'mail', 'stage', 'clips', 'tiktok', 'werk', 'knoppen'];
 let onData = () => {}, onState = () => {}, timer = null, fast = 0;
 
 const local = {
   read: (n) => (n === 'settings' ? (get(n) ? pick(get(n)) : null) : n === 'wants' ? get(n) || [] : get(n)),
   write(n, v) { if (n === 'settings') v = { ...get(n), ...pick(v) }; put(n, v); onData(n, structuredClone(v)); },
 };
-export const cloud = new Cloud({ store: { get: () => get('sync'), set: (s) => put('sync', s) }, local, both: BOTH, take: TAKE, onState: () => onState(info()) });
+export const cloud = new Cloud({ store: { get: () => get('sync'), set: (s) => put('sync', s) }, local, both: BOTH, take: TAKE, send: ['afstand'], onState: () => onState(info()) });
 const info = () => ({ on: !!cloud.session, status: cloud.status, email: cloud.session?.email || '', at: cloud.at || 0 });
 
 async function loop() {
@@ -72,6 +72,13 @@ async function media(id) {
   if (!r) { r = new Response(await cloud.download(id)); await c?.put(key, r.clone()).catch(() => {}); for (const k of (await c?.keys() || []).slice(0, -40)) await c.delete(k); }
   const url = URL.createObjectURL(await r.blob()); shown.set(id, url); return url;
 }
+
+/* knoppen: Spotify en OBS op je pc. Zolang Overzicht open staat, luistert de pc elke seconde mee. */
+const afstand = () => get('afstand') || { open: 0, l: [] };
+const knop = {
+  open() { fast = Math.max(fast, Date.now() + 15e3); if (Date.now() - afstand().open > 9e3) { put('afstand', { ...afstand(), open: Date.now() }); loop(); } },
+  doe(wat, op, x) { const nu = Date.now(); put('afstand', { open: nu, l: [...afstand().l.filter((o) => nu - o.at < 20e3), { id: crypto.randomUUID(), wat, op, x, at: nu }].slice(-12) }); fast = nu + 15e3; loop(); },
+};
 
 /* clips: het plaatje blijft op de telefoon, en ook de laatste acht clips die je hebt bekeken */
 const clipUrl = new Map();
@@ -150,7 +157,7 @@ globalThis.hub = {
   web: async (u) => { if (/^https:\/\//.test(u)) window.open(u, '_blank', 'noopener'); },
   list: async (r) => list(r), recent: async (n) => files().list.filter((f) => DOC.test(f[0])).slice(0, n || 12).map(item),
   search: async (q) => { const w = q.toLowerCase().split(/\s+/); return files().list.filter((f) => w.every((x) => f[0].toLowerCase().includes(x))).slice(0, 60).map(item); },
-  naarPc, fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
+  knop: knop.doe, knopOpen: knop.open, naarPc, fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
   cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); for (const n of ['voorbeelden', 'clips', 'clipfotos', 'tiktok']) await globalThis.caches?.delete(n); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
   // Op de telefoon alleen afzender en onderwerp. De tekst blijft op de pc.
   wens: async (body) => (await cloud.call('/functions/v1/wens', { method: 'POST', token: await cloud.token(), body })).json(),
