@@ -40,11 +40,12 @@ export function obsSheet({ S, doe }) {
     mic.replaceChildren(h('span.ic', { class: o.mic ? 'c-green' : 'c-red' }, icon(o.mic ? 'microphone' : 'microphone-slash')), h('b', {}, 'Microfoon'), h('span.dim', {}, o.mic ? 'Aan' : 'Gedempt')); mic.onclick = () => doe('obs', o.mic ? 'micuit' : 'micaan'); mic.hidden = o.mic == null;
   }, 1000);
 }
-export function snelbalk({ S, PHONE, doe, hub, naarPc }) {
+/** `stream`: de versie voor de pagina Stream, zonder de tegel voor bestanden. */
+export function snelbalk({ S, PHONE, doe, hub, naarPc, stream }) {
   const wacht = () => (Date.now() - vanaf < 12e3 ? 'Verbinden met je pc' : 'Je pc staat uit of de hub is dicht');
   const tile = (cls, ic, t, run) => { const s = h('div.dim.cut'); return [h('button.card.sntile.pop', { onclick: run }, h('span.ic', { class: cls }, icon(ic)), h('div', { style: 'min-width:0' }, h('b.cut', { style: 'display:block' }, t), s)), s]; };
   const [obs, os] = tile('c-black', 'webcam', 'OBS', () => obsSheet({ S, doe })), [pc, ps] = tile('c-blue', PHONE ? 'upload-simple' : 'device-mobile', PHONE ? 'Naar je pc' : 'Van je iPhone', naarPc); ps.textContent = PHONE ? "Foto's en bestanden" : 'Laatste bestanden';
-  return follow(h('div.snel', {}, spotify({ S, doe, PHONE, wacht }), obs, pc), () => {
+  return follow(h('div.snel', { class: stream || '' }, spotify({ S, doe, PHONE, wacht }), obs, !stream && pc), () => {
     if (PHONE) { if (document.visibilityState === 'visible') hub.knopOpen(); if (oud()) { echt = null; toon(S); return; } }
     const o = K(S).obs; os.textContent = !o ? (PHONE && !echt ? (Date.now() - vanaf < 12e3 ? 'Verbinden' : 'Pc staat uit') : 'Staat uit') : o.opname ? `${o.scene}, neemt op` : o.scene; obs.firstChild.className = 'ic ' + (o?.live || o?.opname ? 'c-red' : 'c-black'); }, 1000);
 }

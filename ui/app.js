@@ -1046,9 +1046,10 @@ function regiePage() {
   cleanup = () => { off = true; R?.stop(); }; return { tools: [slot], body: box };
 }
 function stagePage() {
+  const snel = (cls) => snelbalk({ S, PHONE, doe, hub, stream: cls });
   if (!onAir() && !panesOn && !stage.open()) {
     const t = setInterval(() => onAir() && refresh('live'), 5000); stage.onChange = () => { shareStage(); if (onAir()) refresh('live'); }; cleanup = () => { clearInterval(t); stage.onChange = shareStage; };
-    return { tools: PHONE ? [] : [h('button.pill', { onclick: linksSheet }, icon('plugs'), 'Koppelingen')], body: stageRest() };
+    return { tools: PHONE ? [] : [h('button.pill', { onclick: linksSheet }, icon('plugs'), 'Koppelingen')], body: [snel('st'), stageRest()] };
   }
   const share = PHONE && liveTab !== 'shares' ? { box: h('div') } : sharePane(), num = () => h('span.num'), v = { dot: h('span.dot'), st: h('b'), up: h('span.dim.num'), what: h('div.dim.cut'), n: h('div.big'), tw: num(), yt: num(), open: h('span.tag'), ytAt: h('button.vs', { onclick: () => !PHONE && !stLinks().yt?.on && linksSheet() }) };
   const chatNone = h('div.empty', {}, icon('chat-circle-dots'), h('b', {}, 'Nog geen berichten'), h('div', {}, 'Zodra er iemand iets zegt, zie je het hier.')), alertNone = h('div.empty', {}, icon('bell'), h('b', {}, 'Nog geen alerts'), h('div', {}, 'Volgers, subs, bits, raids en kanaalpunten komen hier binnen.'));
@@ -1067,7 +1068,7 @@ function stagePage() {
     shares: () => pane('pan-sa', 'Video shares', share.box, ...(PHONE ? [] : [rb('arrow-clockwise', 'Opnieuw laden', () => share.load()), rb('arrow-up-right', 'Openen in eigen browser', () => share.out()), rb('door-open', 'Uitloggen bij Sound Alerts', () => share.forget())])),
   };
   const top = h('div.card.mag.pop.strm', {}, h('div.grow', {}, h('div.row', {}, v.dot, v.st, v.up), v.what), h('div.svn', {}, v.n, h('span.dim', {}, 'kijkers')), h('div.svs', {}, v.twAt, v.ytAt));
-  const body = h('div.strs', {}, old, top, PHONE ? [segment([['chat', 'Chat'], ['alerts', 'Alerts'], ['shares', 'Video shares']], liveTab, (x) => { liveTab = x; render(undefined, false); }), panes[liveTab]()] : h('div.spans', {}, panes.chat(), panes.alerts(), panes.shares()));
+  const body = h('div.strs', {}, old, top, snel('st nu'), PHONE ? [segment([['chat', 'Chat'], ['alerts', 'Alerts'], ['shares', 'Video shares']], liveTab, (x) => { liveTab = x; render(undefined, false); }), panes[liveTab]()] : h('div.spans', {}, panes.chat(), panes.alerts(), panes.shares()));
   stage.onChange = () => { paint(); shareStage(); }; paint(); const tick = setInterval(paint, 5000); if (PHONE) chat.set(set.twitch);
   cleanup = () => { clearInterval(tick); share.stop?.(); stage.onChange = shareStage; if (PHONE) chat.set(''); }; return { tools: [!onAir() && panesOn && h('button.pill', { onclick: () => { panesOn = false; render(undefined, false); } }, icon('arrow-left'), 'Terug'), !PHONE && h('button.pill', { onclick: linksSheet }, icon('plugs'), 'Koppelingen')], body };
 }
