@@ -5,6 +5,7 @@ import { Live } from './live.js';
 import { serverPage } from './server.js';
 import { clipsPage, title as clipName } from './clips.js';
 import { snelbalk, knopDoe, knopIn } from './snel.js';
+import { beeldStart, beeldKaart } from './beeld.js';
 import { naarPcSheet, meldBinnen } from './naarpc.js';
 import { bare, rapportPage, keepYt, week, monday as weekStart, weekNr } from './rapport.js';
 import { shareSheet } from './deel.js';
@@ -1028,14 +1029,14 @@ const ytLive = () => { const y = stLinks().yt; return y?.state === 'ok' && y.liv
 const stale = () => PHONE && !!tw().live && Date.now() - (S.stage?.at || 0) > 3 * 6e4;
 const onAir = () => !!tw().live || !!ytLive();
 /** Zolang je niet live bent: je volgende stream, wat je daarvoor nog moet doen en hoe de vorige ging. */
-function stageRest() {
+function stageRest(beeld, snel) {
   const nx = nextEvent('stream'), last = allStreams(S).find((s) => s.avg != null), re = () => refresh('live'), todo = nx ? S.tasks.filter((t) => t.id.startsWith(`v-${nx.id}-${nx.date}-`)) : [], left = todo.filter((t) => !t.done).length, plan = nx && nx.time && new Date(`${nx.date}T${nx.time}`) - Date.now();
   const until = plan > 0 ? (plan < 36e5 ? `Over ${Math.max(1, Math.round(plan / 6e4))} min` : plan < 1728e5 ? `Over ${Math.round(plan / 36e5)} uur` : `Over ${Math.round(plan / 864e5)} dagen`) : '', show = (on) => { panesOn = on; render(undefined, false); };
   const cap = (x) => x[0].toUpperCase() + x.slice(1), fact = (n, l) => n != null && h('div', {}, big(n), h('div.dim', { style: 'font-size:.78rem' }, l));
   const start = () => { const e = S.events.find((x) => x.id === nx.id); if (!e) return; e.prep = true; e.prepped = (e.prepped || []).filter((x) => x !== nx.date); prepare(e.date ? e : { ...e, date: nx.date }); e.prepped = [...new Set([...(e.prepped || []), nx.date])]; save('events'); re(); };
-  return h('div.rest', {},
+  return h('div.rest', {}, h('div.rlinks', {}, snel,
     h('div.card.mag.pop.rnx', {}, h('div.row', {}, h('h3.grow', {}, 'Volgende stream'), until && h('span.tag', {}, until)), nx ? [h('div.rbig', {}, cap(dayName(nx.date)) + (nx.time ? ` ${nx.time}` : '')), h('div.dim', {}, bare(nx.title))] : h('div.rbig', {}, 'Nog niet gepland'),
-      h('div.row', { style: 'margin-top:auto;padding-top:1rem;flex-wrap:wrap;gap:.5rem' }, h('button.pill.w', { onclick: () => (nx ? openEvent(nx, new Date(nx.date + 'T00:00')) : editEvent()) }, nx ? 'Bekijken' : 'Stream inplannen'), h('button.pill', { onclick: () => show(true) }, 'Chat en alerts openen'))),
+      h('div.row', { style: 'margin-top:auto;padding-top:1rem;flex-wrap:wrap;gap:.5rem' }, h('button.pill.w', { onclick: () => (nx ? openEvent(nx, new Date(nx.date + 'T00:00')) : editEvent()) }, nx ? 'Bekijken' : 'Stream inplannen'), h('button.pill', { onclick: () => show(true) }, 'Chat en alerts openen')))), beeld,
     h('div.card.pop', { style: '--d:1' }, h('div.row', { style: 'margin-bottom:.6rem' }, h('h3.grow', {}, 'Voorbereiden'), todo.length > 0 && h('span.dim.num', {}, `${todo.length - left} van ${todo.length} klaar`)), todo.length ? todo.map((t, i) => todoRow({ t }, i, re, false)) : nx ? [h('div.dim', { style: 'line-height:1.5' }, `Voor deze stream staat nog geen lijstje klaar: ${prepList().map((p) => p.title.toLowerCase()).join(', ')}.`), h('button.pill.sm', { style: 'margin-top:.8rem', onclick: start }, icon('plus'), 'Lijstje klaarzetten')] : h('div.dim', {}, 'Zodra je een stream plant, staat je lijstje hier.')),
     last && h('div.card.lift.pop.rls', { style: '--d:2', role: 'link', tabindex: 0, onclick: () => go('streams', { tab: 'cijfers', id: last.id }) }, h('div.row', {}, h('h3.grow', {}, 'Vorige stream', icon('caret-right')), h('span.dim', { style: 'font-size:.8rem' }, dateNL(last.start, { weekday: 'long', day: 'numeric', month: 'long' }))), h('div', { style: 'font-weight:600;margin:.5rem 0 1rem' }, last.title ? bare(last.title) : 'Stream'), h('div.rfs', {}, fact(last.avg, 'kijkers gemiddeld'), fact(last.peak, 'op de piek'), fact(last.gained, 'nieuwe volgers'), fact(last.msgs, 'berichten'))));
 }
@@ -1046,10 +1047,10 @@ function regiePage() {
   cleanup = () => { off = true; R?.stop(); }; return { tools: [slot], body: box };
 }
 function stagePage() {
-  const snel = (cls) => snelbalk({ S, PHONE, doe, hub, stream: cls });
+  const snel = (cls) => snelbalk({ S, PHONE, doe, hub, stream: cls }), beeld = () => beeldKaart({ S, hub, PHONE });
   if (!onAir() && !panesOn && !stage.open()) {
     const t = setInterval(() => onAir() && refresh('live'), 5000); stage.onChange = () => { shareStage(); if (onAir()) refresh('live'); }; cleanup = () => { clearInterval(t); stage.onChange = shareStage; };
-    return { tools: PHONE ? [] : [h('button.pill', { onclick: linksSheet }, icon('plugs'), 'Koppelingen')], body: [snel('st'), stageRest()] };
+    return { tools: PHONE ? [] : [h('button.pill', { onclick: linksSheet }, icon('plugs'), 'Koppelingen')], body: stageRest(beeld(), snel('st')) };
   }
   const share = PHONE && liveTab !== 'shares' ? { box: h('div') } : sharePane(), num = () => h('span.num'), v = { dot: h('span.dot'), st: h('b'), up: h('span.dim.num'), what: h('div.dim.cut'), n: h('div.big'), tw: num(), yt: num(), open: h('span.tag'), ytAt: h('button.vs', { onclick: () => !PHONE && !stLinks().yt?.on && linksSheet() }) };
   const chatNone = h('div.empty', {}, icon('chat-circle-dots'), h('b', {}, 'Nog geen berichten'), h('div', {}, 'Zodra er iemand iets zegt, zie je het hier.')), alertNone = h('div.empty', {}, icon('bell'), h('b', {}, 'Nog geen alerts'), h('div', {}, 'Volgers, subs, bits, raids en kanaalpunten komen hier binnen.'));
@@ -1068,7 +1069,7 @@ function stagePage() {
     shares: () => pane('pan-sa', 'Video shares', share.box, ...(PHONE ? [] : [rb('arrow-clockwise', 'Opnieuw laden', () => share.load()), rb('arrow-up-right', 'Openen in eigen browser', () => share.out()), rb('door-open', 'Uitloggen bij Sound Alerts', () => share.forget())])),
   };
   const top = h('div.card.mag.pop.strm', {}, h('div.grow', {}, h('div.row', {}, v.dot, v.st, v.up), v.what), h('div.svn', {}, v.n, h('span.dim', {}, 'kijkers')), h('div.svs', {}, v.twAt, v.ytAt));
-  const body = h('div.strs', {}, old, top, snel('st nu'), PHONE ? [segment([['chat', 'Chat'], ['alerts', 'Alerts'], ['shares', 'Video shares']], liveTab, (x) => { liveTab = x; render(undefined, false); }), panes[liveTab]()] : h('div.spans', {}, panes.chat(), panes.alerts(), panes.shares()));
+  const body = h('div.strs', {}, old, PHONE && beeld(), PHONE && top, PHONE && snel('st nu'), PHONE ? [segment([['chat', 'Chat'], ['alerts', 'Alerts'], ['shares', 'Video shares']], liveTab, (x) => { liveTab = x; render(undefined, false); }), panes[liveTab]()] : h('div.spans', {}, h('div.slinks', {}, top, snel('st nu'), h('div.stwee', {}, panes.chat(), panes.alerts())), h('div.srechts', {}, beeld(), panes.shares())));
   stage.onChange = () => { paint(); shareStage(); }; paint(); const tick = setInterval(paint, 5000); if (PHONE) chat.set(set.twitch);
   cleanup = () => { clearInterval(tick); share.stop?.(); stage.onChange = shareStage; if (PHONE) chat.set(''); }; return { tools: [!onAir() && panesOn && h('button.pill', { onclick: () => { panesOn = false; render(undefined, false); } }, icon('arrow-left'), 'Terug'), !PHONE && h('button.pill', { onclick: linksSheet }, icon('plugs'), 'Koppelingen')], body };
 }
@@ -1438,6 +1439,7 @@ hub.cloud.onChange((s) => { cloud = s; if (page === 'instellingen' && !$('#layer
 if (!PHONE) hub.werk.on((s) => { const was = werk; werk = s; if (was.busy && !s.busy && s.state !== 'login') toast(s.state === 'ok' ? 'Je werkagenda is bijgewerkt' : werkSay(s)); if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); }), hub.werk.onGoogle(() => toast('Google laat inloggen in dit venster niet toe. Log in met je e-mailadres en wachtwoord als dat kan.'));
 hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok ? 'Twitch is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (r.ok) { await pull(true); if (page === 'live') linksSheet(); else render(undefined, false); } });
 if (PHONE) knopIn(S, S.knoppen, true);
+beeldStart(hub, S);
 if (!PHONE) { hub.knoppen.state().then((v) => knopIn(S, v)).catch(() => {}); hub.knoppen.on((v) => knopIn(S, v)); }
 if (!PHONE) {
   const zie = (v) => { if (v.nieuw && v.nieuw !== nieuw) { nieuw = v.nieuw; hub.notify('Er staat een update van je hub klaar', 'Klik in de hub op Bijwerken, dan start hij zelf opnieuw.'); if (!$('#layer').children.length && !document.activeElement?.matches('#view input, #ask textarea')) render(undefined, false); } };

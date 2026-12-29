@@ -77,8 +77,9 @@ async function media(id) {
 const afstand = () => get('afstand') || { open: 0, l: [] };
 const knop = {
   open() { fast = Math.max(fast, Date.now() + 15e3); if (Date.now() - afstand().open > 9e3) { put('afstand', { ...afstand(), open: Date.now() }); loop(); } },
-  doe(wat, op, x) { const nu = Date.now(); put('afstand', { open: nu, l: [...afstand().l.filter((o) => nu - o.at < 20e3), { id: crypto.randomUUID(), wat, op, x, at: nu }].slice(-12) }); fast = nu + 15e3; loop(); },
+  doe(wat, op, x) { const nu = Date.now(); put('afstand', { ...afstand(), open: nu, l: [...afstand().l.filter((o) => nu - o.at < 20e3), { id: crypto.randomUUID(), wat, op, x, at: nu }].slice(-12) }); fast = nu + 15e3; loop(); },
 };
+const beeld = { vraag(k) { const nu = Date.now(); put('afstand', { ...afstand(), open: nu, kijk: k }); fast = nu + 20e3; loop(); } };
 
 /* clips: het plaatje blijft op de telefoon, en ook de laatste acht clips die je hebt bekeken */
 const clipUrl = new Map();
@@ -157,7 +158,7 @@ globalThis.hub = {
   web: async (u) => { if (/^https:\/\//.test(u)) window.open(u, '_blank', 'noopener'); },
   list: async (r) => list(r), recent: async (n) => files().list.filter((f) => DOC.test(f[0])).slice(0, n || 12).map(item),
   search: async (q) => { const w = q.toLowerCase().split(/\s+/); return files().list.filter((f) => w.every((x) => f[0].toLowerCase().includes(x))).slice(0, 60).map(item); },
-  knop: knop.doe, knopOpen: knop.open, naarPc, fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
+  knop: knop.doe, knopOpen: knop.open, beeld, naarPc, fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
   cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); for (const n of ['voorbeelden', 'clips', 'clipfotos', 'tiktok']) await globalThis.caches?.delete(n); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
   // Op de telefoon alleen afzender en onderwerp. De tekst blijft op de pc.
   wens: async (body) => (await cloud.call('/functions/v1/wens', { method: 'POST', token: await cloud.token(), body })).json(),

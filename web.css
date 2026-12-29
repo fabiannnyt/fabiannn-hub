@@ -88,3 +88,6 @@ select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem}
 .ghost.bye>:is(.sheet,.more){animation:zak .26s cubic-bezier(.4,0,.8,.4) forwards!important}@keyframes zak{to{transform:translateY(100%)}}
 .snel{grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem}.snsp{grid-column:span 2}.sntile{padding:.5rem .7rem}
 .snel.st{grid-template-columns:1.6fr 1fr}.snel.st:not(.nu) .snsp{grid-column:span 2}.snel.st:not(.nu) .sntile{grid-column:span 2}.snel.nu .snsp{grid-column:auto;padding-left:.8rem;gap:.5rem}.snel.nu .sphoes,.snel.nu [aria-label=Vorige]{display:none}.snel.nu .snsp,.snel.nu .sntile{min-height:3.5rem}.snel.nu .sntile{gap:.6rem}
+.rlinks{gap:.6rem}.beeld{order:-1;width:100%}.strs{height:auto;min-height:100%}
+.sheet.bdgroot{inset:auto 0 0;margin:0;padding-bottom:env(safe-area-inset-bottom)}
+.strm{padding:.7rem 1rem;gap:.4rem 1rem;flex-wrap:nowrap}.strm>.grow{flex:1 1 auto;min-width:0}.strm>.grow>.dim{display:none}.svn .big{font-size:1.5rem}.svs{margin:0;gap:.7rem}.beeld{cursor:auto}.snel.nu{margin:0}
