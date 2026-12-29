@@ -1047,7 +1047,7 @@ function regiePage() {
   cleanup = () => { off = true; R?.stop(); }; return { tools: [slot], body: box };
 }
 function stagePage() {
-  const snel = (cls) => snelbalk({ S, PHONE, doe, hub, stream: cls }), beeld = () => beeldKaart({ S, hub, PHONE });
+  const snel = (cls) => snelbalk({ S, PHONE, doe, hub, stream: cls }), beeld = () => beeldKaart({ S, hub, PHONE, zet: (aan) => { set.beeldAan = aan; save('settings'); } });
   if (!onAir() && !panesOn && !stage.open()) {
     const t = setInterval(() => onAir() && refresh('live'), 5000); stage.onChange = () => { shareStage(); if (onAir()) refresh('live'); }; cleanup = () => { clearInterval(t); stage.onChange = shareStage; };
     return { tools: PHONE ? [] : [h('button.pill', { onclick: linksSheet }, icon('plugs'), 'Koppelingen')], body: stageRest(beeld(), snel('st')) };
