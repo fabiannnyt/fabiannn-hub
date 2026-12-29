@@ -56,5 +56,5 @@ export function beeldKaart({ S, hub, PHONE, scherm = false }) {
     if (st === 'uit') leeg.replaceChildren(icon('webcam'), h('b', {}, 'OBS staat uit'), PHONE ? h('div', {}, 'Zet OBS aan op je pc, dan zie je hier je beeld.') : h('button.pill.w.sm', { style: 'margin-top:.6rem', onclick: async (e) => { e.stopPropagation(); start = Date.now(); verf(); try { await hub.beeld.start(); } catch { start = 0; verf(); toast('OBS starten lukte niet. Open het zelf.'); } } }, 'OBS starten'));
   };
   const stop = kijkMee((s) => { if (weg) return; if (!s) { v.classList.remove('speelt'); } else if (v.srcObject !== s) { v.srcObject = s; v.onplaying = () => { v.classList.add('speelt'); verf(); }; v.play().catch(() => {}); } verf(); });
-  let gezien = false; const t = setInterval(() => { if (el.isConnected) { gezien = true; return verf(); } if (gezien) { weg = true; clearInterval(t); stop(); v.srcObject = null; } }, 500); return el;
+  let gezien = false, van = Date.now(); const t = setInterval(() => { if (el.isConnected) { gezien = true; return verf(); } if (gezien || Date.now() - van > 3000) { weg = true; clearInterval(t); stop(); v.srcObject = null; } }, 500); return el;
 }

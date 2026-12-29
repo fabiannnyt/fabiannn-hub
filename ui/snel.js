@@ -1,5 +1,5 @@
 // De snelbalk op Overzicht: Spotify van je pc, OBS bedienen en iets naar je pc sturen. Eén regel, zodat het overzicht rustig blijft.
-import { $, h, icon, layer, closeLayer, toast } from './core.js';
+import { $, h, icon, layer, closeLayer, toast, follow as volg } from './core.js';
 
 /** Een tik is meteen te zien. Meldt de pc daarna nog even de oude stand, dan blijft jouw tik staan tot hij klaar is. */
 let hold = [], binnen = 0, echt = null, vanaf = Date.now();
@@ -19,7 +19,7 @@ const oud = () => echt && Date.now() - Math.max(binnen, echt.gezien || 0) > 45e3
 const K = (S) => S.knoppen || {}, time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** Waar het nummer nu is. De pc meldt het af en toe, daartussen telt de hub zelf door. */
 const pos = (m) => Math.min(m.len || 0, (m.pos || 0) + (m.play ? (Date.now() - m.at) / 1000 : 0));
-const follow = (el, paint, ms) => { let seen = false; const on = () => { if (el.isConnected) seen = true; else if (seen) { clearInterval(t); return removeEventListener('hub-knoppen', on); } paint(); }, t = ms ? setInterval(on, ms) : 0; addEventListener('hub-knoppen', on); paint(); return el; };
+const follow = (el, paint, ms) => volg(el, paint, 'hub-knoppen', ms);
 
 function spotify({ S, doe, PHONE, wacht }) {
   const hoes = h('div.sphoes', {}, icon('spotify-logo')), t = h('b.cut'), a = h('div.dim.cut'), bar = h('i'), play = h('button.rb.spplay', { onclick: () => doe('muziek', K(S).muziek?.play ? 'pauze' : K(S).muziek ? 'speel' : 'open') }), knop = (ic, l, w) => h('button.rb', { 'aria-label': l, title: l, onclick: () => doe('muziek', w) }, icon(ic));

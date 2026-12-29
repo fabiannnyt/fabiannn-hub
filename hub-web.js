@@ -69,7 +69,7 @@ const push = {
 const shown = new Map();
 async function media(id) {
   if (shown.has(id)) return shown.get(id); const c = await globalThis.caches?.open('voorbeelden').catch(() => null), key = './media/' + id; let r = await c?.match(key);
-  if (!r) { r = new Response(await cloud.download(id)); await c?.put(key, r.clone()).catch(() => {}); for (const k of (await c?.keys() || []).slice(0, -40)) await c.delete(k); }
+  if (!r) { r = new Response(await cloud.download(id)); await c?.put(key, r.clone()).catch(() => {}); for (const k of (await c?.keys() || []).slice(0, -150)) await c.delete(k); }
   const url = URL.createObjectURL(await r.blob()); shown.set(id, url); return url;
 }
 

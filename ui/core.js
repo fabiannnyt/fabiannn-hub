@@ -176,3 +176,10 @@ export function segment(options, cur, pick) {
   return el;
 }
 export const empty = (ic, t, s) => h('div.empty', {}, icon(ic), h('b', {}, t), s && h('div', {}, s));
+/** Houdt een stukje van de pagina bij zolang het er staat. Is het weg, dan wordt alles opgeruimd, anders blijft elke oude pagina in het geheugen. */
+const gevolgd = new Set();
+export function follow(el, paint, event, ms) {
+  const f = { weg: () => { clearInterval(t); removeEventListener(event, on); gevolgd.delete(f); }, el, van: Date.now() }, on = () => { if (!el.isConnected && Date.now() - f.van > 2000) return f.weg(); paint(); }, t = ms ? setInterval(on, ms) : 0;
+  for (const o of gevolgd) if (!o.el.isConnected && Date.now() - o.van > 2000) o.weg(); // wat van een vorige pagina is meteen weg
+  gevolgd.add(f); addEventListener(event, on); paint(); return el;
+}

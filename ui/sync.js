@@ -41,12 +41,14 @@ export function merge(base, mine, theirs) {
 /**
  * store: { get(), set(state) } bewaart sessie en laatste gedeelde stand.
  * local: { read(name), write(name, value) } leest en schrijft op dit apparaat, zonder wachten.
+ * vast: grote lijsten die nooit ter plekke wijzigen maar altijd als geheel worden vervangen.
  * both: verzamelingen die op beide apparaten te bewerken zijn; send en take: alleen heen of alleen terug.
  */
 export class Cloud {
-  constructor({ store, local, both, send = [], take = [], onState = () => {}, fetch: f }) {
-    Object.assign(this, { store, local, both, send, take, onState, http: f || ((...a) => fetch(...a)) });
+  constructor({ store, local, both, send = [], take = [], vast = [], onState = () => {}, fetch: f }) {
+    Object.assign(this, { store, local, both, send, take, vast, klaar: {}, onState, http: f || ((...a) => fetch(...a)) });
     this.state = store.get() || {}; this.state.docs ??= {}; this.status = this.state.session ? 'start' : 'uit';
+    for (const n of take) if (this.state.docs[n]) delete this.state.docs[n].base; // alleen ophalen: dan is de laatste stand dubbel bewaren niet nodig
   }
   get session() { return this.state.session; }
   keep() { this.store.set(this.state); }
@@ -84,7 +86,9 @@ export class Cloud {
       }
       for (const name of [...this.both, ...this.send]) {
         for (let i = 0; i < 4; i++) {
-          const v = this.local.read(name), d = D[name]; if (v == null || (d && same(v, d.base))) break;
+          const v = this.local.read(name), d = D[name]; if (v == null) break;
+          if (d && this.vast.includes(name) && this.klaar[name]?.v === v && this.klaar[name].rev === d.rev) break; // dezelfde grote lijst als net: niet opnieuw vergelijken
+          if (d && same(v, d.base)) { this.klaar[name] = { v, rev: d.rev }; break; }
           const [r] = await (await this.call('/rest/v1/rpc/hub_save', { method: 'POST', token, body: { p_name: name, p_value: v, p_rev: d?.rev || 0 } })).json();
           if (!this.session) return;
           if (r?.ok) { D[name] = { rev: r.rev, base: structuredClone(v) }; this.keep(); break; }
@@ -98,7 +102,7 @@ export class Cloud {
   }
   apply(name, r) {
     const cur = this.local.read(name), next = this.both.includes(name) && cur != null ? merge(this.state.docs[name]?.base, cur, r.value) : r.value;
-    this.state.docs[name] = { rev: r.rev, base: r.value };
+    this.state.docs[name] = this.take.includes(name) ? { rev: r.rev } : { rev: r.rev, base: r.value };
     if (!same(cur, next)) this.local.write(name, next);
   }
   /* bestanden: alleen op verzoek, in een afgeschermde map */

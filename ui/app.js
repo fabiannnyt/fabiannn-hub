@@ -1469,6 +1469,9 @@ if (!PHONE) { hub.onOpen(openTo); hub.alerts.onGoogle(() => googled?.()); hub.st
 const prepTurn = () => { if (!cloud.on || cloud.status === 'gelijk') prepare(); };
 setTimeout(checkMiles, 6000); setTimeout(firstShelf, 9000); setInterval(firstShelf, 60000);
 setTimeout(prepTurn, PHONE ? 12000 : 5000); setInterval(prepTurn, 30 * 6e4);
+/* Stil zodra je tien tellen niets doet of in een ander venster zit. */
+{ let t = 0; const rust = () => document.body.classList.add('rust'), wakker = () => { clearTimeout(t); t = setTimeout(rust, 10e3); document.body.classList.remove('rust'); };
+  for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchmove', 'focus']) addEventListener(e, wakker, { passive: true, capture: e !== 'focus' }); addEventListener('blur', () => { clearTimeout(t); if (!document.activeElement?.matches?.('webview,iframe')) rust(); }); document.hasFocus() ? wakker() : rust(); }
 /** Voor het verversen op de iPhone: waar je bent, en of je ergens midden in zit. */
 const here = () => page, busyNow = () => !!($('#layer').children.length || dockEdit || document.querySelector('.fly,.draft') || [...document.querySelectorAll('#ask textarea,#view input,#view textarea')].some((x) => x === document.activeElement || (x.tagName === 'TEXTAREA' && x.value)));
 export { chat, here, busyNow };

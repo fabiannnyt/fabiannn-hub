@@ -1,12 +1,12 @@
 // Een clip in volle kwaliteit van je pc naar je iPhone: de knop in het venster van een clip, en de rij met wat onderweg is.
-import { h, icon, toast } from './core.js';
+import { h, icon, toast, follow as volg } from './core.js';
 
 const plain = (e) => String(e?.message || e).replace(/^.*Error: /, ''), mb = (n) => `${Math.round(n / 1e6)} MB`;
 const active = (S) => (S.wants || []).filter((w) => /^heel:/.test(w.rel) && ['vraag', 'bezig', 'klaar'].includes(w.state));
 /** Hoe ver is hij, van 0 tot 1. Op de telefoon tellen versturen en ophalen allebei mee. */
 const far = (hub, PHONE, w) => (!w.n ? 0 : PHONE ? ((w.done || 0) + hub.clips.heel.have(w.id)) / (2 * w.n) : (w.done || 0) / w.n);
 /** Houdt een stukje van de pagina bij zolang het zichtbaar is. */
-const follow = (el, paint) => { let seen = false; const on = () => { if (el.isConnected) seen = true; else if (seen) return removeEventListener('hub-wants', on); paint(); }; addEventListener('hub-wants', on); paint(); return el; };
+const follow = (el, paint) => volg(el, paint, 'hub-wants');
 const meter = () => { const i = h('i'); return { el: h('div.hlbar', {}, i), set: (v) => { i.style.transform = `scaleX(${Math.max(0.02, Math.min(1, v))})`; } }; };
 
 async function bewaar(hub, id) { try { if (await hub.clips.heel.bewaar(id)) { hub.clips.heel.stop(id); toast('Klaar, hij is van je pc naar je iPhone'); } } catch (e) { toast(plain(e)); } }

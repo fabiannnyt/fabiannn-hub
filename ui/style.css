@@ -28,6 +28,8 @@ svg.i{width:1em;height:1em;fill:currentColor;display:block;flex:none}
 #backdrop,#backdrop>*{position:fixed;inset:0}
 #backdrop .img{inset:-2%;background:url(../assets/backdrop.jpg) center/cover;animation:drift 60s ease-in-out infinite alternate}
 #backdrop .shade{background:var(--shade)}
+/* Kijk je niet naar de hub, dan staat alles wat eindeloos beweegt stil. Dat scheelt de videokaart werk terwijl je speelt of streamt. */
+.rust #backdrop .img,.rust .empty>svg,.rust .ptro{animation-play-state:paused}.rust .live{animation:none}
 @keyframes drift{to{transform:scale(1.05) translate(.8%,-.8%)}}
 #drag{position:fixed;inset:0 0 auto 0;height:3.9rem;-webkit-app-region:drag}
 #winctl{position:fixed;right:1.05rem;top:1.15rem;display:flex;flex-direction:column;gap:.5rem;z-index:30;-webkit-app-region:no-drag}
