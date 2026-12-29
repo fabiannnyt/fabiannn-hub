@@ -11,10 +11,11 @@ function vang(p) {
 }
 const PHONE = () => !!hubb?.phone;
 
+/* OBS op Windows begrijpt het lange welkomstbericht van Chromium niet (DTLS met ML-KEM, mbedTLS). Daarom laat de hub OBS beginnen: setup:passive. */
 /* pc: het beeld van OBS aannemen, en doorgeven aan je iPhone als die kijkt */
 async function vanObs(m) {
   pc?.close(); const p = (pc = new RTCPeerConnection(IJS)); vang(p);
-  try { await p.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await p.setLocalDescription(await p.createAnswer()); await klaar(p); hubb.beeld.antwoord(m.id, p.localDescription.sdp); }
+  try { await p.setRemoteDescription({ type: 'offer', sdp: m.sdp }); const a = await p.createAnswer(); await p.setLocalDescription({ type: 'answer', sdp: a.sdp.replace(/a=setup:active/g, 'a=setup:passive') }); await klaar(p); hubb.beeld.antwoord(m.id, p.localDescription.sdp); }
   catch (e) { console.error(e); hubb.beeld.antwoord(m.id, ''); if (pc === p) dicht(); }
 }
 function telWeg() { const t = tel; tel = null; t?.p.close(); t?.stop(); }
@@ -47,11 +48,11 @@ export function kijkMee(fn, wie = 'hier') { kijkers.set(fn, wie); clearTimeout(u
 export function beeldKaart({ S, hub, PHONE, scherm = false }) {
   const v = h('video', { autoplay: true, playsinline: true, 'aria-label': 'Live beeld uit OBS' }); v.muted = true; v.playsInline = true; v.disablePictureInPicture = true;
   const leeg = h('div.empty.bdleeg'), live = h('span.tag.bdlive'), scene = h('span.bdsc.cut'), el = h('div.card.beeld' + (scherm ? '' : '.pop'), {}, leeg, v, h('div.bdvoet', {}, live, scene, h('span.grow'), h('button.rb.sm', { 'aria-label': scherm ? 'Sluiten' : 'Groot bekijken', title: scherm ? 'Sluiten' : 'Groot bekijken', onclick: (e) => { e.stopPropagation(); groot(); } }, icon(scherm ? 'x' : 'corners-out'))));
-  const groot = () => (PHONE ? v.classList.contains('speelt') && (v.webkitEnterFullscreen ? v.webkitEnterFullscreen() : v.requestFullscreen?.()) : scherm ? closeLayer() : v.classList.contains('speelt') && layer(h('div.sheet.bdgroot', { role: 'dialog', 'aria-label': 'Live beeld' }, beeldKaart({ S, hub, PHONE, scherm: true }))));
-  el.onclick = groot; let was = '', start = 0, weg = false;
+  const groot = () => (PHONE ? v.classList.contains('speelt') && (v.webkitEnterFullscreen ? v.webkitEnterFullscreen() : v.requestFullscreen?.()) : scherm ? closeLayer() : layer(h('div.sheet.bdgroot', { role: 'dialog', 'aria-label': 'Live beeld' }, beeldKaart({ S, hub, PHONE, scherm: true }))));
+  el.onclick = groot; let was = '', start = 0, weg = false, sinds = Date.now();
   const verf = () => {
-    const o = S.knoppen?.obs, st = v.classList.contains('speelt') ? 'beeld' : o ? (fout > 1 ? 'wifi' : 'laden') : start && Date.now() - start < 45e3 ? 'starten' : 'uit'; live.textContent = o?.live ? 'Live' : 'Niet live'; live.classList.toggle('aan', !!o?.live); scene.textContent = o?.scene || ''; el.classList.toggle('zonder', !o); if (st === was) return; was = st; leeg.hidden = st === 'beeld';
-    if (st === 'laden') leeg.replaceChildren(icon('webcam'), h('div', {}, 'Beeld laden')); if (st === 'wifi') leeg.replaceChildren(icon('webcam'), h('b', {}, 'Geen beeld'), h('div', {}, 'Dit werkt als je iPhone op dezelfde wifi zit als je pc.')); if (st === 'starten') leeg.replaceChildren(icon('webcam'), h('div', {}, 'OBS start op'));
+    const o = S.knoppen?.obs, st = v.classList.contains('speelt') ? 'beeld' : o ? (fout > 1 && PHONE ? 'wifi' : Date.now() - sinds > 15e3 ? 'lang' : 'laden') : start && Date.now() - start < 45e3 ? 'starten' : 'uit'; if (!o || v.classList.contains('speelt')) sinds = Date.now(); live.textContent = o?.live ? 'Live' : 'Niet live'; live.classList.toggle('aan', !!o?.live); scene.textContent = o?.scene || ''; el.classList.toggle('zonder', !o); if (st === was) return; was = st; leeg.hidden = st === 'beeld';
+    if (st === 'laden') leeg.replaceChildren(icon('webcam'), h('div', {}, 'Beeld laden')); if (st === 'lang') leeg.replaceChildren(icon('webcam'), h('b', {}, 'Het beeld komt niet door'), h('div', {}, 'De hub blijft het proberen. Sluit OBS en open het opnieuw als dit blijft staan.')); if (st === 'wifi') leeg.replaceChildren(icon('webcam'), h('b', {}, 'Geen beeld'), h('div', {}, 'Dit werkt als je iPhone op dezelfde wifi zit als je pc.')); if (st === 'starten') leeg.replaceChildren(icon('webcam'), h('div', {}, 'OBS start op'));
     if (st === 'uit') leeg.replaceChildren(icon('webcam'), h('b', {}, 'OBS staat uit'), PHONE ? h('div', {}, 'Zet OBS aan op je pc, dan zie je hier je beeld.') : h('button.pill.w.sm', { style: 'margin-top:.6rem', onclick: async (e) => { e.stopPropagation(); start = Date.now(); verf(); try { await hub.beeld.start(); } catch { start = 0; verf(); toast('OBS starten lukte niet. Open het zelf.'); } } }, 'OBS starten'));
   };
   const stop = kijkMee((s) => { if (weg) return; if (!s) { v.classList.remove('speelt'); } else if (v.srcObject !== s) { v.srcObject = s; v.onplaying = () => { v.classList.add('speelt'); verf(); }; v.play().catch(() => {}); } verf(); });
