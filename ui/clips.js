@@ -13,7 +13,7 @@ const isKlaar = (x) => !!x.klaar;
 export function clipsPage({ hub, PHONE, S, save, rerender, mic, start: first }) {
   const box = S.clips, l = (box?.list || []).slice(), note = (id) => S.clipnotes.find((n) => n.id === id), stateOf = (x) => (isKlaar(x) ? 'klaar' : note(x.id)?.state || 'nieuw');
   const put = (id, v) => { const n = note(id); if (n) Object.assign(n, v); else S.clipnotes.push({ id, state: 'nieuw', note: '', ...v }); save('clipnotes'); };
-  const photo = (x) => { const el = h('div.cpic', {}, icon('film-strip')); if (x.pic) hub.clips.photo(x.id).then((src) => el.prepend(h('img', { src, alt: '', draggable: false, loading: 'lazy', onload: (e) => e.target.classList.add('vis'), onerror: (e) => e.target.remove() }))).catch(() => {}); return el; };
+  const photo = (x, klaar) => { const el = h('div.cpic', {}, icon('film-strip')); if (x.pic) hub.clips.photo(x.id).then((src) => el.prepend(h('img', { src, alt: '', draggable: false, loading: 'lazy', onload: (e) => { e.target.classList.add('vis'); klaar?.(e.target); }, onerror: (e) => e.target.remove() }))).catch(() => {}); return el; };
   const shown = () => l.filter((x) => only === 'alles' || stateOf(x) === only), out = h('div');
 
   const card = (x, i) => {
@@ -36,16 +36,17 @@ export function clipsPage({ hub, PHONE, S, save, rerender, mic, start: first }) 
     const back = h('button.vnav.l', { 'aria-label': 'Vorige clip', onclick: () => step(-1) }, icon('caret-left')), next = h('button.vnav.r', { 'aria-label': 'Volgende clip', onclick: () => step(1) }, icon('caret-right'));
     const step = (d) => { const i = order.indexOf(x.id) + d; if (order[i]) show(order[i]); };
     const words = (t, sub) => h('div.empty', {}, icon('film-strip'), h('b', {}, t), sub && h('div', {}, sub));
+    const staand = (m) => { const w = m.videoWidth || m.naturalWidth, g = m.videoHeight || m.naturalHeight; if (w && m.isConnected) stage.closest('.look')?.classList.toggle('staand', g > w * 1.05); };
     async function play(src, light) {
       const my = turn, v = h('video', { src, controls: true, playsinline: true, preload: 'auto', poster: x.pic ? await hub.clips.photo(x.id).catch(() => null) : null }); if (my !== turn) return; const id = x.id; video = v;
       // Kan de pc het origineel niet afspelen, dan maakt hij zelf een lichte versie.
       let done = false; const small = async () => { if (done || my !== turn) return; done = true; if (light) return stage.replaceChildren(words('Deze clip speelt niet af', PHONE ? 'Probeer het zo nog eens.' : 'Open hem met de knop Openen.')); v.remove(); stage.replaceChildren(words('Even klaarmaken', 'Dit duurt een paar tellen.')); try { const u = await hub.clips.light(id); if (my === turn) play(u, true); } catch (e) { if (my === turn) stage.replaceChildren(words('Afspelen lukte niet', plain(e))); } };
-      v.onerror = small; v.onloadeddata = () => { if (!v.videoWidth) small(); }; stage.replaceChildren(v); v.play().catch(() => {});
+      v.onerror = small; v.onloadedmetadata = () => staand(v); v.onloadeddata = () => { if (!v.videoWidth) small(); }; stage.replaceChildren(v); v.play().catch(() => {});
     }
     async function start() {
       const my = ++turn, y = x; video?.pause(); video = null; if (!PHONE) return play(hub.clips.url(y.id));
       const have = await hub.clips.cached(y.id); if (my !== turn) return; if (have) return play(have, true);
-      const pic = photo(y), go = h('button.pill.w.again', { onclick: async () => { go.disabled = true; go.textContent = 'Je pc maakt hem klaar'; try { const u = await hub.clips.light(y.id); if (my === turn) play(u, true); } catch (e) { if (my === turn) { go.disabled = false; go.replaceChildren(icon('play'), 'Opnieuw'); toast(plain(e)); } } } }, icon('play'), 'Bekijk'); pic.classList.add('post'); stage.replaceChildren(pic, go);
+      const pic = photo(y, staand), go = h('button.pill.w.again', { onclick: async () => { go.disabled = true; go.textContent = 'Je pc maakt hem klaar'; try { const u = await hub.clips.light(y.id); if (my === turn) play(u, true); } catch (e) { if (my === turn) { go.disabled = false; go.replaceChildren(icon('play'), 'Opnieuw'); toast(plain(e)); } } } }, icon('play'), 'Bekijk'); pic.classList.add('post'); stage.replaceChildren(pic, go);
     }
     function paint() {
       const n = note(x.id), st = stateOf(x), box = h('textarea.in', { rows: 7, placeholder: 'Bijvoorbeeld: begin bij 1:12, zoom in op de kill, tekst erbij', 'aria-label': 'Hoe monteer je deze clip' }), chips = h('div.row', { style: 'flex-wrap:wrap;gap:.4rem;margin-top:.5rem' });

@@ -871,7 +871,7 @@ function previewPhone(f) {
   layer(h('div.sheet', { role: 'dialog', 'aria-label': n }, h('header', {}, h('span.cut', {}, n), h('button.rb', { 'aria-label': 'Sluiten', onclick: closeLayer }, icon('x'))), b, foot));
   hub.fetchDoc(f.rel).then(async (blob) => {
     if (!b.isConnected) return; const src = URL.createObjectURL(blob), t = blob.type, file = new File([blob], n, { type: t });
-    const view = /^image\//.test(t) ? h('img', { src, alt: n, style: 'width:100%;border-radius:1rem' }) : /^video\//.test(t) ? h('video', { src, controls: true, playsInline: true, style: 'width:100%;border-radius:1rem' }) : /^audio\//.test(t) ? h('audio', { src, controls: true, style: 'width:100%' }) : /^text\//.test(t) ? h('pre.sel', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;font:400 .9rem/1.6 Inter;background:rgba(0,0,0,.18);border-radius:1rem;padding:1rem' }, await blob.text()) : null;
+    const view = /^image\//.test(t) ? h('img.docv', { src, alt: n }) : /^video\//.test(t) ? h('video.docv', { src, controls: true, playsInline: true }) : /^audio\//.test(t) ? h('audio', { src, controls: true, style: 'width:100%' }) : /^text\//.test(t) ? h('pre.sel', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;font:400 .9rem/1.6 Inter;background:rgba(0,0,0,.18);border-radius:1rem;padding:1rem' }, await blob.text()) : null;
     if (view) b.replaceChildren(view); else what.textContent = 'Klaar. Tik op Openen of bewaren.';
     if (navigator.canShare?.({ files: [file] })) foot.append(h('button.pill.w', { onclick: () => navigator.share({ files: [file] }).catch(() => {}) }, 'Openen of bewaren')); else foot.append(h('a.pill.w', { href: src, download: n }, 'Bewaren'));
   }).catch((e) => (what.textContent = e.message));
@@ -882,7 +882,7 @@ function preview(f) {
   if (PHONE) return previewPhone(f);
   const n = f.name, b = h('div.body'), [ic, c] = kind(n);
   if (/\.(png|jpe?g|webp|gif)$/i.test(n)) b.append(h('img', { src: docUrl(f.rel), alt: n, style: 'width:100%;border-radius:1rem' }));
-  else if (/\.(mp4|webm|mov)$/i.test(n)) b.append(h('video', { src: docUrl(f.rel), controls: true, style: 'width:100%;border-radius:1rem' }));
+  else if (/\.(mp4|webm|mov)$/i.test(n)) b.append(h('video.docv', { src: docUrl(f.rel), controls: true }));
   else if (/\.(mp3|wav|m4a|ogg)$/i.test(n)) b.append(h('audio', { src: docUrl(f.rel), controls: true, style: 'width:100%' }));
   else if (/\.(md|txt|csv|yml|yaml|json|html|css|js|java|py|bat|xml)$/i.test(n)) { const p = h('pre.sel', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;font:400 .8rem/1.6 Inter;background:rgba(0,0,0,.18);border-radius:1rem;padding:1rem' }, 'Laden'); b.append(p); hub.text(f.rel).then((t) => (p.textContent = t)).catch(fail); }
   else b.append(h('div.empty', { style: 'height:12rem' }, h('span.ic', { class: 'c-' + c, style: 'width:4.5rem;height:4.5rem;font-size:2.2rem' }, icon(ic))));
@@ -1115,10 +1115,11 @@ const toJudge = () => S.previews.filter((p) => !hidP(p) && last(p).state === 'wa
 const JUDGED = { wacht: ['Wacht op jou', 'jij'], ja: ['Goedgekeurd', 'klaar'], nee: ['Afgekeurd', 'nee'] }, MEDIA = { image: 'image', video: 'play', audio: 'file-audio', model: 'cube' };
 const judged = (v, old) => h('span.tag', { class: 'st-' + (old && v.state === 'wacht' ? 'pauze' : JUDGED[v.state][1]) }, h('span.dot'), old && v.state === 'wacht' ? 'Vervangen' : JUDGED[v.state][0]);
 const previewTag = (t) => { const l = previewsOf(t.id); if (!l.length) return null; const p = l.find((x) => last(x).state === 'wacht') || l[0]; return h('button.tag.ptag', { class: last(p).state === 'wacht' ? 'wait' : '', onclick: (e) => { e.stopPropagation(); openPreview(p.id); } }, icon('image'), last(p).state === 'wacht' ? 'Bekijk' : l.length > 1 ? l.length : 'Voorbeeld'); };
+const hoog = (m) => (m.videoHeight || m.naturalHeight || 0) > (m.videoWidth || m.naturalWidth || 0) * 1.05;
 /** Plaatje voor op een kaart. Zonder klein plaatje een pictogram. */
 function thumb(f) {
   const el = h('div.thumb', { class: 'k-' + f.kind }, icon(MEDIA[f.kind] || 'file')), id = f.thumb || (f.kind === 'image' ? f.id : '');
-  if (id) hub.media(id).then((src) => el.prepend(h('img', { src, alt: '', draggable: false, onload: (e) => { el.classList.add('has'); e.target.classList.add('in'); }, onerror: (e) => e.target.remove() }))).catch(() => {}); return el;
+  if (id) hub.media(id).then((src) => el.prepend(h('img', { src, alt: '', draggable: false, onload: (e) => { el.classList.add('has'); if (hoog(e.target)) { el.classList.add('staand'); el.prepend(h('img.waas', { src, alt: '', draggable: false })); } e.target.classList.add('in'); }, onerror: (e) => e.target.remove() }))).catch(() => {}); return el;
 }
 const previewLine = (p) => h('button.task', { onclick: () => { closeLayer(); openPreview(p.id); } }, h('div.mini', {}, thumb(last(p).files[0])), h('div.grow.cut', { style: 'font-weight:600' }, p.title), judged(last(p)));
 function voorbeelden() {
@@ -1142,7 +1143,7 @@ function openPreview(id) {
   const ver = () => get()?.versions.find((v) => v.id === vid);
   /** Alle bestanden naast elkaar in één rij, zodat je er met je vinger doorheen veegt. Alleen wat in de buurt is wordt geladen. */
   function draw() {
-    turn++; for (const s of slides) s.stop?.(); const f = ver().files; fi = 0; goal = null;
+    turn++; view.closest('.look')?.classList.remove('staand'); for (const s of slides) s.stop?.(); const f = ver().files; fi = 0; goal = null;
     slides = f.map((x) => ({ f: x, el: h('div.stage', { class: 'k-' + x.kind }) })); track.replaceChildren(...slides.map((s) => s.el)); track.scrollLeft = 0;
     strip.replaceChildren(...(f.length > 1 ? f.map((x, i) => h('button.mini', { 'aria-label': x.name || `Bestand ${i + 1}`, onclick: () => pick(i) }, thumb(x))) : [])); strip.hidden = f.length < 2; at(0);
   }
@@ -1157,6 +1158,8 @@ function openPreview(id) {
   track.addEventListener('touchstart', () => (goal = null), { passive: true }); track.addEventListener('wheel', () => (goal = null), { passive: true });
   track.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const w = track.clientWidth; if (!w) return; if (goal != null) { if (Math.abs(track.scrollLeft - goal * w) < 2) goal = null; return; } const i = Math.min(slides.length - 1, Math.max(0, Math.round(track.scrollLeft / w))); if (i !== fi) at(i); }); }, { passive: true });
   let wide = 0; new ResizeObserver(() => { const w = track.clientWidth; if (w && w !== wide) { wide = w; track.scrollTo({ left: fi * w, behavior: 'instant' }); } }).observe(track);
+  /** Een verticaal beeld krijgt op de iPhone zoveel mogelijk van het scherm. */
+  const staand = (m) => { if (hoog(m)) view.closest('.look')?.classList.add('staand'); };
   async function fill(s, now) {
     const { f, el } = s, my = turn, here = () => my === turn && el.isConnected;
     // Een 3D-model is zwaar en wil zelf slepen. Op de iPhone begint het daarom pas na een tik, zodat vegen gewoon werkt.
@@ -1166,9 +1169,9 @@ function openPreview(id) {
     if (s.up) return; s.up = true; el.replaceChildren(h('div.empty', {}, icon(MEDIA[f.kind]), h('div', {}, 'Laden')));
     try {
       const src = await hub.media(f.id); if (!here()) return;
-      if (f.kind === 'video') el.replaceChildren(h('video', { src, controls: true, playsInline: true, loop: true, preload: 'metadata' }));
+      if (f.kind === 'video') el.replaceChildren(h('video', { src, controls: true, playsInline: true, loop: true, preload: 'metadata', onloadedmetadata: (e) => staand(e.target) }));
       else if (f.kind === 'audio') el.replaceChildren(h('div.empty', {}, icon('file-audio'), h('b', {}, f.name || 'Geluid'), h('audio', { src, controls: true })));
-      else { const im = h('img', { src, alt: get()?.title || '', draggable: false }); await im.decode().catch(() => {}); if (!here() || !s.up) return; el.replaceChildren(im); im.onclick = (e) => { const r = im.getBoundingClientRect(), x = (e.clientX - r.x) / r.width, y = (e.clientY - r.y) / r.height; el.classList.toggle('zoom'); if (el.classList.contains('zoom')) { el.scrollLeft = x * el.scrollWidth - el.clientWidth / 2; el.scrollTop = y * el.scrollHeight - el.clientHeight / 2; } }; }
+      else { const im = h('img', { src, alt: get()?.title || '', draggable: false }); await im.decode().catch(() => {}); if (!here() || !s.up) return; el.replaceChildren(im); staand(im); im.onclick = (e) => { const r = im.getBoundingClientRect(), x = (e.clientX - r.x) / r.width, y = (e.clientY - r.y) / r.height; el.classList.toggle('zoom'); if (el.classList.contains('zoom')) { el.scrollLeft = x * el.scrollWidth - el.clientWidth / 2; el.scrollTop = y * el.scrollHeight - el.clientHeight / 2; } }; }
     } catch (e) { s.up = false; if (here()) broken(s, e, () => fill(s, true)); }
   }
   const broken = (s, e, again) => s.el.replaceChildren(empty('warning', 'Laden lukte niet', /inlog|Log eerst/i.test(e.message) ? plain(e) : 'Kijk of je internet hebt en probeer het opnieuw.'), h('button.pill.w.again', { onclick: again }, 'Opnieuw'));
