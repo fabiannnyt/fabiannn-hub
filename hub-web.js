@@ -79,6 +79,12 @@ const knop = {
   open() { fast = Math.max(fast, Date.now() + 15e3); if (Date.now() - afstand().open > 9e3) { put('afstand', { ...afstand(), open: Date.now() }); loop(); } },
   doe(wat, op, x) { const nu = Date.now(); put('afstand', { ...afstand(), open: nu, l: [...afstand().l.filter((o) => nu - o.at < 20e3), { id: crypto.randomUUID(), wat, op, x, at: nu }].slice(-12) }); fast = nu + 15e3; loop(); },
 };
+/** Een vraag aan je pc over je stream, met antwoord. De sleutels van Twitch en YouTube staan alleen daar. */
+async function kanaal(op, x) {
+  const id = crypto.randomUUID(), nu = Date.now(); put('afstand', { ...afstand(), open: nu, l: [...afstand().l.filter((o) => nu - o.at < 20e3), { id, wat: 'kanaal', op, x, at: nu }].slice(-12) }); fast = nu + 25e3; loop();
+  for (const end = nu + 25e3; Date.now() < end;) { await new Promise((r) => setTimeout(r, 200)); const a = get('knoppen')?.kanaal; if (a?.id === id) { if (a.fout) throw new Error(a.fout); return a.data; } }
+  throw new Error('Je pc antwoordt niet. Staat hij aan met de hub open?');
+}
 const beeld = { vraag(k) { const nu = Date.now(); put('afstand', { ...afstand(), open: nu, kijk: k }); fast = nu + 20e3; loop(); } };
 
 /* clips: het plaatje blijft op de telefoon, en ook de laatste acht clips die je hebt bekeken */
@@ -158,7 +164,7 @@ globalThis.hub = {
   web: async (u) => { if (/^https:\/\//.test(u)) window.open(u, '_blank', 'noopener'); },
   list: async (r) => list(r), recent: async (n) => files().list.filter((f) => DOC.test(f[0])).slice(0, n || 12).map(item),
   search: async (q) => { const w = q.toLowerCase().split(/\s+/); return files().list.filter((f) => w.every((x) => f[0].toLowerCase().includes(x))).slice(0, 60).map(item); },
-  knop: knop.doe, knopOpen: knop.open, beeld, naarPc, fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
+  knop: knop.doe, knopOpen: knop.open, kanaal, beeld, naarPc, fetchDoc, linked: async () => !!get('twitch'), onData: (f) => (onData = f), onAuth: no, onTray: no, onMax: no,
   cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); for (const n of ['voorbeelden', 'clips', 'clipfotos', 'tiktok']) await globalThis.caches?.delete(n); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
   // Op de telefoon alleen afzender en onderwerp. De tekst blijft op de pc.
   wens: async (body) => (await cloud.call('/functions/v1/wens', { method: 'POST', token: await cloud.token(), body })).json(),

@@ -111,7 +111,7 @@ export class Cloud {
   async discard(ids) { if (ids.length) await this.call('/storage/v1/object/docs', { method: 'DELETE', token: await this.token(), body: { prefixes: ids.map((i) => `${this.session.uid}/${i}`) } }); }
 }
 /** Instellingen die voor beide apparaten gelden. Thema, streammodus en snelkoppeling blijven per apparaat. */
-export const SHARED = ['beeldAan', 'name', 'twitch', 'youtube', 'youtubeName', 'checklist', 'prep', 'side'];
+export const SHARED = ['beeldAan', 'titels', 'name', 'twitch', 'youtube', 'youtubeName', 'checklist', 'prep', 'side'];
 export const pick = (o) => Object.fromEntries(SHARED.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 
 /** De pagina Server. Alleen lezen, plus een naam wijzigen, weghalen of een koppelcode maken. De database laat alleen jouw eigen servers zien. */

@@ -7,6 +7,7 @@ import { clipsPage, title as clipName } from './clips.js';
 import { snelbalk, knopDoe, knopIn } from './snel.js';
 import { beeldStart, beeldKaart } from './beeld.js';
 import { naarPcSheet, meldBinnen } from './naarpc.js';
+import { kanaalSheet } from './kanaal.js';
 import { bare, rapportPage, keepYt, week, monday as weekStart, weekNr } from './rapport.js';
 import { shareSheet } from './deel.js';
 import { werkOn, werkEvent, werkSheet, werkSay, WERK } from './werk.js';
@@ -536,7 +537,7 @@ const locked = (what) => h('div.card', { style: 'min-height:16rem' }, h('div.loc
 
 /* ---------- streams ---------- */
 let stTab = 'cijfers', stSel = null, stK = null, stMin = null, stAll = false;
-function linkTwitch() {
+function linkTwitch(meteen) {
   if (PHONE) return toast('Koppel Twitch één keer in de hub op je pc');
   const go_ = async (id) => {
     let r; try { r = await hub.link(id); } catch (e) { return toast(e.message.replace(/^.*Error: /, '')); }
@@ -544,8 +545,9 @@ function linkTwitch() {
     layer(h('div.pal', { role: 'dialog', 'aria-label': 'Twitch koppelen', style: 'padding:2rem;text-align:center' }, h('div', { style: 'font-size:1.2rem;font-weight:620' }, 'Bevestig in je browser'), h('div.dim', { style: 'margin:.5rem 0 1.2rem' }, 'Twitch vraagt om deze code. Klik daarna op Activeren en Autoriseren.'), h('div.sel', { style: 'font-size:2.6rem;font-weight:700;letter-spacing:.14em' }, r.code), h('div.row', { style: 'justify-content:center;margin-top:1.4rem' }, h('button.pill.w', { onclick: () => web(r.url) }, 'Twitch openen', icon('arrow-up-right')), h('button.pill', { onclick: closeLayer }, 'Sluiten'))));
   };
   const step = (n, ...k) => h('div', { style: 'display:flex;gap:.8rem' }, h('span.ic.c-purple', { style: 'width:1.7rem;height:1.7rem;font-size:.8rem;font-weight:700' }, n), h('div.grow', { style: 'line-height:1.5' }, ...k));
+  if (meteen === true && set.twitchClientId) return go_(set.twitchClientId);
   sheet({ title: 'Twitch koppelen', value: { id: set.twitchClientId || '' }, fields: [{ key: 'id', label: 'Client ID', ph: 'Plak hier de Client ID' }],
-    extra: h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.dim', {}, 'Eénmalig, een paar minuten. De hub kan daarna alleen meelezen: clips, volgers, subs en je uitzendingen.'),
+    extra: h('div', { style: 'display:flex;flex-direction:column;gap:1rem' }, h('div.dim', {}, 'Eénmalig, een paar minuten. De hub leest daarna mee met je clips, volgers, subs en uitzendingen. Je titel, game en tags veranderen alleen als jij dat in de hub doet.'),
       step(1, h('button.pill.sm', { onclick: () => web('https://dev.twitch.tv/console/apps/create') }, 'Open Twitch Developers', icon('arrow-up-right'))), step(2, 'Naam: ', h('b', {}, 'Fabiannn Hub'), ' met iets eigens erachter, want de naam moet uniek zijn. OAuth Redirect URL: ', h('b.sel', {}, 'http://localhost')), step(3, 'Categorie: ', h('b', {}, 'Analytics Tool'), '. Clienttype: ', h('b', {}, 'Openbaar (Public)'), '. Klik op Maken.'), step(4, 'Klik op Beheren, kopieer de Client ID en plak die hierboven. Een geheim heb je niet nodig.')),
     save: (v) => go_(v.id.trim()) });
 }
@@ -1036,7 +1038,7 @@ function stageRest(beeld, snel) {
   const start = () => { const e = S.events.find((x) => x.id === nx.id); if (!e) return; e.prep = true; e.prepped = (e.prepped || []).filter((x) => x !== nx.date); prepare(e.date ? e : { ...e, date: nx.date }); e.prepped = [...new Set([...(e.prepped || []), nx.date])]; save('events'); re(); };
   return h('div.rest', {}, h('div.rlinks', {}, snel,
     h('div.card.mag.pop.rnx', {}, h('div.row', {}, h('h3.grow', {}, 'Volgende stream'), until && h('span.tag', {}, until)), nx ? [h('div.rbig', {}, cap(dayName(nx.date)) + (nx.time ? ` ${nx.time}` : '')), h('div.dim', {}, bare(nx.title))] : h('div.rbig', {}, 'Nog niet gepland'),
-      h('div.row', { style: 'margin-top:auto;padding-top:1rem;flex-wrap:wrap;gap:.5rem' }, h('button.pill.w', { onclick: () => (nx ? openEvent(nx, new Date(nx.date + 'T00:00')) : editEvent()) }, nx ? 'Bekijken' : 'Stream inplannen'), h('button.pill', { onclick: () => show(true) }, 'Chat en alerts openen')))), beeld,
+      h('div.row', { style: 'margin-top:auto;padding-top:1rem;flex-wrap:wrap;gap:.5rem' }, h('button.pill.w', { onclick: () => (nx ? openEvent(nx, new Date(nx.date + 'T00:00')) : editEvent()) }, nx ? 'Bekijken' : 'Stream inplannen'), h('button.pill', { onclick: mijnStream }, 'Titel en game'), h('button.pill', { onclick: () => show(true) }, 'Chat en alerts openen')))), beeld,
     h('div.card.pop', { style: '--d:1' }, h('div.row', { style: 'margin-bottom:.6rem' }, h('h3.grow', {}, 'Voorbereiden'), todo.length > 0 && h('span.dim.num', {}, `${todo.length - left} van ${todo.length} klaar`)), todo.length ? todo.map((t, i) => todoRow({ t }, i, re, false)) : nx ? [h('div.dim', { style: 'line-height:1.5' }, `Voor deze stream staat nog geen lijstje klaar: ${prepList().map((p) => p.title.toLowerCase()).join(', ')}.`), h('button.pill.sm', { style: 'margin-top:.8rem', onclick: start }, icon('plus'), 'Lijstje klaarzetten')] : h('div.dim', {}, 'Zodra je een stream plant, staat je lijstje hier.')),
     last && h('div.card.lift.pop.rls', { style: '--d:2', role: 'link', tabindex: 0, onclick: () => go('streams', { tab: 'cijfers', id: last.id }) }, h('div.row', {}, h('h3.grow', {}, 'Vorige stream', icon('caret-right')), h('span.dim', { style: 'font-size:.8rem' }, dateNL(last.start, { weekday: 'long', day: 'numeric', month: 'long' }))), h('div', { style: 'font-weight:600;margin:.5rem 0 1rem' }, last.title ? bare(last.title) : 'Stream'), h('div.rfs', {}, fact(last.avg, 'kijkers gemiddeld'), fact(last.peak, 'op de piek'), fact(last.gained, 'nieuwe volgers'), fact(last.msgs, 'berichten'))));
 }
@@ -1046,6 +1048,8 @@ function regiePage() {
   import('./regie.js').then((m) => { if (off) return; R = m.regie({ PHONE, ...globalThis.regieTest }); globalThis.regieWand = R; slot.replaceChildren(R.count, R.ctl); let first = true; const feed = R.feed; R.feed = (x) => { if (first) { first = false; box.replaceChildren(R.el); } feed(x); }; }).catch(() => box.replaceChildren(empty('warning', 'De 3D-schermen starten niet', 'Sluit de hub en open hem opnieuw.')));
   cleanup = () => { off = true; R?.stop(); }; return { tools: [slot], body: box };
 }
+/** Titel, game en tags aanpassen. Daarna staat het meteen goed op de streampagina. */
+let vanTitel = false; const mijnStream = () => kanaalSheet({ hub, set, PHONE, koppelTwitch: () => { vanTitel = true; linkTwitch(true); }, bewaar: () => save('settings'), klaar: (n) => { if (S.cache.twitch) Object.assign(S.cache.twitch, n); stage.onChange(); } });
 function stagePage() {
   const snel = (cls) => snelbalk({ S, PHONE, doe, hub, stream: cls }), beeld = () => beeldKaart({ S, hub, PHONE, zet: (aan) => { set.beeldAan = aan; save('settings'); } });
   if (!onAir() && !panesOn && !stage.open()) {
@@ -1068,7 +1072,7 @@ function stagePage() {
     chat: () => pane('pan-chat', 'Chat', stage.chatPane(chatNone)), alerts: () => pane('pan-al', ['Alerts', v.open], stage.alertPane(alertNone), rb('trash', 'Lijst leegmaken', () => { const back = stage.alerts; stage.clear(); render(undefined, false); toast('Alerts leeggemaakt', { label: 'Terug', run: () => { stage.alerts = [...stage.alerts, ...back].slice(0, 60); stage.keep(); refresh('live'); } }); })),
     shares: () => pane('pan-sa', 'Video shares', share.box, ...(PHONE ? [] : [rb('arrow-clockwise', 'Opnieuw laden', () => share.load()), rb('arrow-up-right', 'Openen in eigen browser', () => share.out()), rb('door-open', 'Uitloggen bij Sound Alerts', () => share.forget())])),
   };
-  const top = h('div.card.mag.pop.strm', {}, h('div.grow', {}, h('div.row', {}, v.dot, v.st, v.up), v.what), h('div.svn', {}, v.n, h('span.dim', {}, 'kijkers')), h('div.svs', {}, v.twAt, v.ytAt));
+  const top = h('div.card.mag.pop.strm', {}, h('div.grow', {}, h('div.row', {}, v.dot, v.st, v.up), v.what), h('div.svn', {}, v.n, h('span.dim', {}, 'kijkers')), h('div.svs', {}, v.twAt, v.ytAt), h('button.rb.sm.kpen', { 'aria-label': 'Titel en game aanpassen', title: 'Titel en game aanpassen', onclick: mijnStream }, icon('pencil-simple')));
   const body = h('div.strs', {}, old, PHONE && beeld(), PHONE && top, PHONE && snel('st nu'), PHONE ? [segment([['chat', 'Chat'], ['alerts', 'Alerts'], ['shares', 'Video shares']], liveTab, (x) => { liveTab = x; render(undefined, false); }), panes[liveTab]()] : h('div.spans', {}, h('div.slinks', {}, top, snel('st nu'), h('div.stwee', {}, panes.chat(), panes.alerts())), h('div.srechts', {}, beeld(), panes.shares())));
   stage.onChange = () => { paint(); shareStage(); }; paint(); const tick = setInterval(paint, 5000); if (PHONE) chat.set(set.twitch);
   cleanup = () => { clearInterval(tick); share.stop?.(); stage.onChange = shareStage; if (PHONE) chat.set(''); }; return { tools: [!onAir() && panesOn && h('button.pill', { onclick: () => { panesOn = false; render(undefined, false); } }, icon('arrow-left'), 'Terug'), !PHONE && h('button.pill', { onclick: linksSheet }, icon('plugs'), 'Koppelingen')], body };
@@ -1440,7 +1444,7 @@ hub.mail.onChange((m) => { mail = m; if (page === 'mail' && mailOpen) chrome(); 
 hub.mail.onAuth(async (r) => { mail = await hub.mail.state(); closeLayer(); toast(r.ok ? 'Gmail is gekoppeld' : 'Koppelen lukte niet: ' + r.why); refresh('mail', 'vandaag', 'instellingen'); });
 hub.cloud.onChange((s) => { cloud = s; if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); });
 if (!PHONE) hub.werk.on((s) => { const was = werk; werk = s; if (was.busy && !s.busy && s.state !== 'login') toast(s.state === 'ok' ? 'Je werkagenda is bijgewerkt' : werkSay(s)); if (page === 'instellingen' && !$('#layer').children.length) render(undefined, false); }), hub.werk.onGoogle(() => toast('Google laat inloggen in dit venster niet toe. Log in met je e-mailadres en wachtwoord als dat kan.'));
-hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok ? 'Twitch is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (r.ok) { await pull(true); if (page === 'live') linksSheet(); else render(undefined, false); } });
+hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok ? 'Twitch is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (r.ok) { await pull(true); const titel = vanTitel; vanTitel = false; if (titel) mijnStream(); else if (page === 'live') linksSheet(); else render(undefined, false); } });
 if (PHONE) knopIn(S, S.knoppen, true);
 beeldStart(hub, S);
 if (!PHONE) { hub.knoppen.state().then((v) => knopIn(S, v)).catch(() => {}); hub.knoppen.on((v) => knopIn(S, v)); }
