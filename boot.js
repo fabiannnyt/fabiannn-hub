@@ -1,4 +1,5 @@
 import { cloud, begin } from './hub-web.js';
+import { klaar } from './ui/intro.js';
 const $ = (s) => document.querySelector(s), door = $('#door');
 let app = null, fresh = false;
 /** Een webapp op je beginscherm blijft dagen in het geheugen. Daarom kijkt hij zelf of er een nieuwe versie is, en ververst als je niets aan het doen bent. */
@@ -26,4 +27,4 @@ function login() {
     catch (err) { say.textContent = /invalid login/i.test(err.message) ? 'E-mailadres of wachtwoord klopt niet' : err.status === 429 ? 'Te vaak geprobeerd. Wacht even.' : 'Inloggen lukte niet. Heb je internet?'; b.disabled = false; b.textContent = 'Inloggen'; }
   };
 }
-if (cloud.session) open(); else login();
+if (cloud.session) open(); else { login(); klaar(); }

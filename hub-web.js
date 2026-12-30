@@ -5,7 +5,7 @@ const K = (n) => 'hub:' + n;
 const get = (n) => { try { return JSON.parse(localStorage.getItem(K(n))); } catch { return null; } };
 const put = (n, v) => { try { localStorage.setItem(K(n), JSON.stringify(v)); } catch { /* vol geheugen: de pc heeft alles nog */ } };
 const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses', 'money', 'shelf', 'asks', 'previews', 'clipnotes'];
-const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history', 'mail', 'stage', 'clips', 'tiktok', 'werk', 'knoppen'];
+const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history', 'mail', 'stage', 'clips', 'tiktok', 'werk', 'knoppen', 'claude'];
 let onData = () => {}, onState = () => {}, timer = null, fast = 0;
 
 const local = {

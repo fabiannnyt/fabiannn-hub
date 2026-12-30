@@ -8,6 +8,8 @@ import { snelbalk, knopDoe, knopIn } from './snel.js';
 import { beeldStart, beeldKaart } from './beeld.js';
 import { naarPcSheet, meldBinnen } from './naarpc.js';
 import { kanaalSheet } from './kanaal.js';
+import { claudeBlok, claudeHulp } from './claude.js';
+import { klaar, introAan, nogEens } from './intro.js';
 import { bare, rapportPage, keepYt, week, monday as weekStart, weekNr } from './rapport.js';
 import { shareSheet } from './deel.js';
 import { werkOn, werkEvent, werkSheet, werkSay, WERK } from './werk.js';
@@ -22,7 +24,7 @@ import { record, summary, story, overview, tallyYt, series, clipsOf, tally, cloc
 const PHONE = !!hub.phone;
 const S = await hub.all();
 S.cache ??= {}; S.settings ??= {}; S.nexkern ??= {};
-for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks', 'previews', 'clipnotes']) S[k] ??= [];
+for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks', 'previews', 'clipnotes', 'claude']) S[k] ??= [];
 S.analyses ??= {}; S.nexkern.leads ??= []; S.nexkern.steps ??= [];
 let linked = await hub.linked(), cloud = await hub.cloud.state();
 const set = S.settings, chat = new ChatCounter((m) => { if (!PHONE) tally(m); stage.twitch(m); });
@@ -75,7 +77,7 @@ function firstUp(n, skip = () => false) {
   const out = [...due]; for (let i = 0; out.length < n && [...rows.values()].some((r) => r[i]); i++) for (const r of rows.values()) if (r[i]) out.push(r[i]);
   return [...out, ...later].slice(0, n);
 }
-const badge = { taken: () => openTasks().length, projecten: () => waiting().length, voorbeelden: () => toJudge().length };
+const badge = { taken: () => openTasks().length, projecten: () => waiting().length, voorbeelden: () => toJudge().length + claudeHulp(S).length };
 
 function buildChrome() {
   const R = $('#rail'); fillRail(); R.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!PHONE) orderSheet(); });
@@ -435,7 +437,7 @@ const mi = (ic, color, t, s, run) => h('button', { onclick: () => { closeLayer()
 const addMenu = (e) => menu(e, [mi('lightbulb', 'green', 'Idee', 'Voor een video, TikTok of stream', () => editIdea()), mi('check-square', 'orange', 'Taak', null, () => editTask()), mi('calendar-blank', 'white', 'Inplannen', 'Stream, upload of afspraak', () => editEvent()), mi('briefcase', 'kern', 'Lead', 'Nieuw bedrijf voor Nexkern', () => editLead()), mi('kanban', 'blue', 'Project', null, () => editProject()), mi('microphone', 'black', 'Inspreken', 'Een idee of taak', talk), PHONE && mi('monitor-play', 'purple', 'Bestand naar je pc', "Foto's, video's of iets uit Bestanden", () => naarPcSheet({ hub, S }))].filter(Boolean));
 function notices(e) {
   const l = waiting(), due = openTasks().filter((t) => t.due && t.due <= TODAY());
-  const items = [...toJudge().map((p) => mi('image', 'purple', p.title, 'Wacht op je oordeel', () => openPreview(p.id))), tw().live && mi('broadcast', 'red', 'Je bent live', tw().uptime, () => go('streams')), ...due.map((t) => mi('flag', 'orange', t.title, 'Deadline ' + dayName(t.due), () => go('taken'))), ...followUps().map((x) => mi('briefcase', 'kern', x.name, x.next || 'Opvolgen', () => editLead(x))), ...l.map((p) => mi(p.icon, p.color, p.name, p.next, () => editProject(p)))].filter(Boolean);
+  const items = [...claudeHulp(S).map((x) => mi('chat-circle-dots', 'purple', x.titel, x.vraag || 'Claude heeft je nodig', () => go('voorbeelden'))), ...toJudge().map((p) => mi('image', 'purple', p.title, 'Wacht op je oordeel', () => openPreview(p.id))), tw().live && mi('broadcast', 'red', 'Je bent live', tw().uptime, () => go('streams')), ...due.map((t) => mi('flag', 'orange', t.title, 'Deadline ' + dayName(t.due), () => go('taken'))), ...followUps().map((x) => mi('briefcase', 'kern', x.name, x.next || 'Opvolgen', () => editLead(x))), ...l.map((p) => mi(p.icon, p.color, p.name, p.next, () => editProject(p)))].filter(Boolean);
   menu(e, items.length ? items : [h('div', { style: 'padding:1rem;text-align:center' }, 'Je bent helemaal bij.')]);
 }
 
@@ -1132,8 +1134,9 @@ function voorbeelden() {
     h('div.pin', {}, h('div.row', {}, h('b.grow.cut', {}, p.title), judged(v)), h('div.dim.cut', { style: 'font-size:.78rem' }, [p.versions.length > 1 && `Versie ${v.id.slice(1)}`, t?.title, ago(v.at)].filter(Boolean).join(' · ')), v.state === 'nee' && v.comment && h('div.cut', { style: 'font-size:.8rem;margin-top:.15rem' }, `“${v.comment}”`))); };
   const grid = (x) => h('div.grid.g3', {}, x.map(card));
   const bel = PHONE && !hub.push.on() && !hub.push.why() && h('div.card.pop', { style: 'display:flex;align-items:center;gap:.9rem;margin-bottom:.8rem' }, h('span.ic.c-purple', {}, icon('bell')), h('div.grow', {}, h('b', {}, 'Hoor het meteen'), h('div.dim', { style: 'font-size:.78rem' }, 'Een melding zodra er iets klaarstaat')), h('button.pill.w', { onclick: async () => { try { await hub.push.start(); toast('Meldingen staan aan'); render(undefined, false); } catch (e) { toast(e.message); } } }, 'Aanzetten'));
-  return { body: !l.length ? [bel, h('div.card', { style: 'min-height:22rem' }, empty('image', 'Nog geen voorbeelden', 'Vraag Claude om iets te maken. Het resultaat komt hier te staan, zodat je het kunt goedkeuren of afkeuren.'))]
-    : [bel, h('div.sec', {}, 'Wacht op jou', h('span.faint', {}, wait.length)), wait.length ? grid(wait) : h('div.dim', { style: 'padding:.4rem 0 1rem' }, 'Je hebt alles beoordeeld.'), rest.length > 0 && h('div.sec', {}, 'Beoordeeld', h('span.faint', {}, rest.length)), rest.length > 0 && grid(rest)] };
+  const claude = claudeBlok({ S, hub, web, mic: micFor, plain, opnieuw: () => refresh('voorbeelden') });
+  return { body: !l.length ? [claude, bel, h('div.card', { style: 'min-height:22rem' }, empty('image', 'Nog geen voorbeelden', 'Vraag Claude om iets te maken. Het resultaat komt hier te staan, zodat je het kunt goedkeuren of afkeuren.'))]
+    : [claude, bel, h('div.sec', {}, 'Wacht op jou', h('span.faint', {}, wait.length)), wait.length ? grid(wait) : h('div.dim', { style: 'padding:.4rem 0 1rem' }, 'Je hebt alles beoordeeld.'), rest.length > 0 && h('div.sec', {}, 'Beoordeeld', h('span.faint', {}, rest.length)), rest.length > 0 && grid(rest)] };
 }
 /** Nieuwe versies melden die binnenkomen terwijl de hub open is. */
 function newPreviews(now) {
@@ -1357,12 +1360,12 @@ function instellingen() {
   const row = (t, s, ctl) => h('div.set', {}, h('div.grow', {}, h('div', { style: 'font-weight:600' }, t), s && h('div.dim', { style: 'font-size:.77rem' }, s)), ctl);
   const text = (key, w = '13rem', after) => h('input.in', { style: `width:${w}`, value: set[key] || '', 'aria-label': key, onchange: (e) => { set[key] = e.target.value.trim(); save('settings'); after?.(); } });
   const auto = sw(false, (v) => hub.autostart(v), 'Starten met Windows'); hub.autostart().then((v) => { auto.classList.toggle('on', v); auto.setAttribute('aria-checked', v); });
-  if (PHONE) return { body: h('div.grid', {}, h('div.card.pop', {}, h('h3', {}, 'App'), row('Naam', 'Voor de begroeting op je overzicht', text('name', '9rem')), row('Donker', null, sw(set.theme === 'dark', () => theme(), 'Donker')), row('Streammodus', 'Verbergt Nexkern, je geld en je mail op deze telefoon', sw(set.streamMode, (v) => streamMode(v), 'Streammodus'))),
+  if (PHONE) return { body: h('div.grid', {}, h('div.card.pop', {}, h('h3', {}, 'App'), row('Naam', 'Voor de begroeting op je overzicht', text('name', '9rem')), row('Donker', null, sw(set.theme === 'dark', () => theme(), 'Donker')), row('Streammodus', 'Verbergt Nexkern, je geld en je mail op deze telefoon', sw(set.streamMode, (v) => streamMode(v), 'Streammodus')), row('Openingsanimatie', 'Speelt als de hub opent. Overslaan kan met een tik', h('div.row', {}, h('button.pill.sm', { onclick: () => nogEens() }, 'Bekijken'), sw(introAan(), (v) => introAan(v), 'Openingsanimatie')))),
     h('div.card.pop', { style: '--d:1' }, h('h3', {}, 'Account'), row(cloud.email, SYNC[cloud.status]), h('button.pill', { onclick: () => hub.cloud.stop() }, 'Uitloggen')),
     pushCard(sw, row, 2), h('div.card.pop', { style: '--d:3' }, h('h3', {}, 'Extra'), extras(sw, row)), prepCard(3),
     h('div.card.pop', { style: '--d:4' }, h('h3', {}, 'Goed om te weten'), h('div.dim', { style: 'margin-top:.6rem' }, 'Je pc meet je streams en haalt de cijfers op. Documenten openen werkt als je pc aanstaat met de hub open. Twitch koppelen en kanalen kiezen doe je op je pc.'))) };
   return { body: h('div.grid.g2', { style: 'align-items:start' },
-    h('div.card.pop', {}, h('h3', {}, 'App'), row('iPhone', cloud.on ? `${cloud.email}. ${SYNC[cloud.status]}` : 'Open je hub ook op je telefoon', cloud.on ? h('button.pill', { onclick: phoneSheet }, 'Beheren') : h('button.pill.w', { onclick: phoneSheet }, 'Koppelen')), row('Naam', 'Voor de begroeting op je overzicht', text('name')), row('Snelkoppeling', 'Op je bureaublad en in het startmenu', h('button.pill', { onclick: makeShortcut }, 'Maken')), row('Starten met Windows', 'De hub opent vanzelf als je pc aangaat', auto),
+    h('div.card.pop', {}, h('h3', {}, 'App'), row('iPhone', cloud.on ? `${cloud.email}. ${SYNC[cloud.status]}` : 'Open je hub ook op je telefoon', cloud.on ? h('button.pill', { onclick: phoneSheet }, 'Beheren') : h('button.pill.w', { onclick: phoneSheet }, 'Koppelen')), row('Naam', 'Voor de begroeting op je overzicht', text('name')), row('Snelkoppeling', 'Op je bureaublad en in het startmenu', h('button.pill', { onclick: makeShortcut }, 'Maken')), row('Starten met Windows', 'De hub opent vanzelf als je pc aangaat', auto), row('Openingsanimatie', 'Speelt als de hub opent. Overslaan kan met een klik', h('div.row', {}, h('button.pill.sm', { onclick: () => nogEens() }, 'Bekijken'), sw(introAan(), (v) => introAan(v), 'Openingsanimatie'))),
       row('Door blijven meten', 'Bij sluiten blijft de hub bij de klok staan, zodat je streamcijfers compleet zijn', sw(set.background !== false, (v) => { set.background = v; save('settings'); }, 'Door blijven meten')), row('Achtergrond', 'Kies je eigen foto', h('div.row', {}, set.backdrop && h('button.pill', { onclick: () => { delete set.backdrop; save('settings'); applyBackdrop(); render(undefined, false); } }, 'Standaard'), h('button.pill', { onclick: async () => { const n = await hub.pickBackdrop(); if (n) { set.backdrop = n; await hub.set('settings', set); applyBackdrop(); render(undefined, false); } } }, 'Kiezen'))),
       row('Documentenmap', set.root || 'Claude Docs', h('button.pill', { onclick: async () => { const r = await hub.pickRoot(); if (r) { set.root = r; docRel = ''; save('settings'); render(undefined, false); } } }, 'Wijzigen'))),
     h('div.card.pop', { style: '--d:1' }, h('h3', {}, 'Streamen'), row('Streammodus', 'Verbergt Nexkern, je geld, je mail en je privémappen', sw(set.streamMode, (v) => streamMode(v), 'Streammodus')), row('Automatisch als je live gaat', 'De hub kijkt elke minuut of je live bent', sw(set.autoStreamMode, (v) => { set.autoStreamMode = v; save('settings'); }, 'Automatisch')), row('Onzichtbaar voor OBS', 'De hele hub valt weg uit opnames en streams', sw(set.hideFromCapture, (v) => { set.hideFromCapture = v; hub.capture(v); save('settings'); }, 'Onzichtbaar voor OBS')),
@@ -1447,6 +1450,7 @@ if (!PHONE) hub.werk.on((s) => { const was = werk; werk = s; if (was.busy && !s.
 hub.onAuth(async (r) => { linked = await hub.linked(); closeLayer(); toast(r.ok ? 'Twitch is gekoppeld' : 'Koppelen lukte niet: ' + r.why); if (r.ok) { await pull(true); const titel = vanTitel; vanTitel = false; if (titel) mijnStream(); else if (page === 'live') linksSheet(); else render(undefined, false); } });
 if (PHONE) knopIn(S, S.knoppen, true);
 beeldStart(hub, S);
+hub.onIntro?.(() => introAan() && !reduced.matches && nogEens());
 if (!PHONE) { hub.knoppen.state().then((v) => knopIn(S, v)).catch(() => {}); hub.knoppen.on((v) => knopIn(S, v)); }
 if (!PHONE) {
   const zie = (v) => { if (v.nieuw && v.nieuw !== nieuw) { nieuw = v.nieuw; hub.notify('Er staat een update van je hub klaar', 'Klik in de hub op Bijwerken, dan start hij zelf opnieuw.'); if (!$('#layer').children.length && !document.activeElement?.matches('#view input, #ask textarea')) render(undefined, false); } };
@@ -1463,7 +1467,7 @@ function openTo(to) {
   let n = 0; const look = () => { if (page !== id || $('#layer').children.length) return; if (S.previews.some((p) => p.id === item)) openPreview(item); else if (n++ < 40) setTimeout(look, 500); }; setTimeout(look, 350);
 }
 if (PHONE) addEventListener('hashchange', () => { const to = fromHash(); if (to) { openTo(to); history.replaceState(null, '', location.pathname); } });
-{ const to = PHONE && fromHash(); if (to) openTo(to); else go('overzicht'); } if (PHONE && location.hash) history.replaceState(null, '', location.pathname); setTimeout(() => { document.body.classList.remove('booting'); $('#dock').classList.remove('on'); chrome(); }, 2300);
+{ const to = PHONE && fromHash(); if (to) openTo(to); else go('overzicht'); } if (PHONE && location.hash) history.replaceState(null, '', location.pathname); klaar().then(() => setTimeout(() => { document.body.classList.remove('booting'); $('#dock').classList.remove('on'); chrome(); }, 2300));
 addEventListener('resize', chrome); document.fonts.ready.then(chrome);
 // De pc meet en haalt cijfers op. De iPhone krijgt ze via de synchronisatie.
 if (!PHONE) { chat.set(set.twitch); pull(); setInterval(pull, 60000); }
