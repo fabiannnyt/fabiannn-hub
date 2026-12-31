@@ -14,7 +14,7 @@ export function claudeNu(actie) {
   el.zet = (x) => {
     const van = el.offsetHeight; el._x = x;
     const k = x?.state || 'rust', st = x?.stappen || [], n = st.length, i = k === 'klaar' ? n : Math.min(n, Math.max(1, x?.stap || 1)) - 1;
-    el.dataset.k = k; wissel(pil, k, () => NAAM[k]); wissel(ic, k, () => icon(ICO[k]));
+    el.dataset.k = k; const wat = k === 'bezig' && el._n > 1 ? `${el._n} taken bezig` : NAAM[k]; wissel(pil, wat, () => wat); wissel(ic, k, () => icon(ICO[k]));
     const titel = x?.titel || 'Klaar voor een nieuwe taak', sub = k === 'bezig' ? st[i] || 'Aan het werk' : k === 'wacht' ? x.vraag || 'Claude heeft je nodig' : k === 'klaar' ? x.tekst || 'Alles is af' : 'Zeg maar wat je wilt';
     wissel(t, titel, () => titel); wissel(s, sub, () => sub);
     if (balk.children.length !== n) balk.replaceChildren(...st.map(() => h('b', {}, h('i'))));

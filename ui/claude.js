@@ -2,8 +2,8 @@
 import { h, icon, ago, layer, closeLayer, toast, pad } from './core.js';
 import { claudeNu } from './claude-nu.js';
 const UUR = 36e5, lees = () => { try { return JSON.parse(localStorage.getItem('claude-gezegd')) || {}; } catch { return {}; } };
-/** Een taak waar uren niets van komt, is waarschijnlijk gestopt zonder zich af te melden. Na een dag laten we hem los. */
-export const claudeLijst = (S, nu = Date.now()) => (Array.isArray(S.claude) ? S.claude : []).filter((x) => x?.titel && !(x.bedrijf && S.settings.streamMode) && nu - x.at < (x.state === 'wacht' ? 14 * 24 : 24) * UUR);
+/** Een taak waar uren niets van komt, is waarschijnlijk gestopt zonder zich af te melden. Na zes uur laten we hem los. */
+export const claudeLijst = (S, nu = Date.now()) => (Array.isArray(S.claude) ? S.claude : []).filter((x) => x?.titel && !(x.bedrijf && S.settings.streamMode) && nu - x.at < (x.state === 'wacht' ? 14 * 24 : x.state === 'bezig' ? 6 : 24) * UUR);
 const beantwoord = (x) => (lees()[x.id] || 0) > x.at;
 export const claudeHulp = (S) => claudeLijst(S).filter((x) => x.state === 'wacht' && !beantwoord(x));
 const uur = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -11,7 +11,7 @@ const uur = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d
 let vast = null, doen = null; // één blok dat blijft staan, zodat een nieuwe stand erin schuift in plaats van verspringt
 const stilte = (x) => x.state === 'bezig' && Date.now() - x.at > 3 * UUR;
 export function claudeBlok({ S, hub, web, mic, plain, opnieuw }) {
-  const W = (x) => (x.state === 'wacht' ? (beantwoord(x) ? 3 : 0) : x.state === 'klaar' ? 2 : stilte(x) ? 4 : 1), rij = claudeLijst(S).sort((a, b) => W(a) - W(b) || b.at - a.at), kop = rij[0] && W(rij[0]) < 3 ? rij[0] : null;
+  const W = (x) => (x.state === 'wacht' ? (beantwoord(x) ? 3 : 0) : x.state === 'klaar' ? 2 : stilte(x) ? 4 : 1), rij = claudeLijst(S).sort((a, b) => W(a) - W(b) || (W(a) === 1 ? (b.van || b.at) - (a.van || a.at) : b.at - a.at)), kop = rij[0] && W(rij[0]) < 3 ? rij[0] : null;
   const regel = (x) => {
     const n = x.stappen?.length || 0, stap = Math.min(n, Math.max(1, x.stap || 1)), al = beantwoord(x), stil = stilte(x);
     const wat = x.state === 'wacht' ? (al ? 'Je antwoord is verstuurd' : x.vraag || 'Claude heeft je nodig') : x.state === 'klaar' ? `Klaar, ${ago(x.at)}` : stil ? `Al een tijd niets gehoord, laatst ${ago(x.at)}` : [n > 0 && `Stap ${stap} van ${n}: ${x.stappen[stap - 1]}`, x.tot > Date.now() && `klaar rond ${uur(x.tot)}`].filter(Boolean).join(', ') || `Bezig, begonnen ${ago(x.van || x.at)}`;
@@ -30,7 +30,7 @@ export function claudeBlok({ S, hub, web, mic, plain, opnieuw }) {
       h('div.body', {}, h('div.sel', { style: 'font-size:1.05rem;font-weight:600;line-height:1.45' }, x.vraag || 'Claude heeft je nodig'), x.opties?.length > 0 && h('div.cla-o', {}, x.opties.map((o) => h('button.pill', { onclick: (e) => { e.currentTarget.classList.add('w'); stuur(o); } }, o))), h('div.saybox.klein', {}, box, mic?.(box, () => {}))), h('footer', {}, x.link && h('button.pill', { onclick: () => web(x.link) }, 'Bekijk'), knop)));
   }
   doen = (x) => (x?.state === 'wacht' ? antwoord(x) : x?.link && web(x.link)); const nieuw = !vast; vast ??= h('div.card.claude', {}, claudeNu((x) => doen(x)));
-  const nu = vast.firstElementChild; while (nu.nextSibling) nu.nextSibling.remove(); vast.append(...rij.filter((x) => x !== kop).slice(0, 3).map(regel));
-  if (nieuw) nu.zet(kop); else { let n = 3; const straks = () => (n-- ? requestAnimationFrame(straks) : nu.zet(kop)); straks(); } // pas als het blok weer op de pagina staat, anders is er niets om te bewegen
+  const nu = vast.firstElementChild; while (nu.nextSibling) nu.nextSibling.remove(); vast.append(...rij.filter((x, i) => x !== kop && (x.state !== 'klaar' || rij.slice(0, i).filter((y) => y.state === 'klaar').length < 3)).map(regel));
+  nu._n = rij.filter((x) => W(x) === 1).length; if (nieuw) nu.zet(kop); else { let n = 3; const straks = () => (n-- ? requestAnimationFrame(straks) : nu.zet(kop)); straks(); } // pas als het blok weer op de pagina staat, anders is er niets om te bewegen
   return vast;
 }
