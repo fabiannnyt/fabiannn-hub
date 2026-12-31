@@ -8,6 +8,8 @@ import { snelbalk, knopDoe, knopIn } from './snel.js';
 import { beeldStart, beeldKaart } from './beeld.js';
 import { naarPcSheet, meldBinnen } from './naarpc.js';
 import { kanaalSheet } from './kanaal.js';
+import { doeKnop, doeRegel, doeStand, doeVraag } from './doe.js';
+import { videoKaart } from './video.js';
 import { claudeBlok, claudeHulp } from './claude.js';
 import { klaar, introAan, nogEens } from './intro.js';
 import { bare, rapportPage, keepYt, week, monday as weekStart, weekNr } from './rapport.js';
@@ -24,7 +26,7 @@ import { record, summary, story, overview, tallyYt, series, clipsOf, tally, cloc
 const PHONE = !!hub.phone;
 const S = await hub.all();
 S.cache ??= {}; S.settings ??= {}; S.nexkern ??= {};
-for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks', 'previews', 'clipnotes', 'claude']) S[k] ??= [];
+for (const k of ['projects', 'ideas', 'tasks', 'events', 'streams', 'money', 'shelf', 'asks', 'previews', 'clipnotes', 'claude', 'videos']) S[k] ??= [];
 S.analyses ??= {}; S.nexkern.leads ??= []; S.nexkern.steps ??= [];
 let linked = await hub.linked(), cloud = await hub.cloud.state();
 const set = S.settings, chat = new ChatCounter((m) => { if (!PHONE) tally(m); stage.twitch(m); });
@@ -512,11 +514,14 @@ const taskRow = (t, i, after) => h('div.task.rise', { class: t.done ? 'done' : '
 const quick = (ph, add) => { const i = h('input', { placeholder: ph, 'aria-label': ph, onkeydown: (e) => { if (e.key === 'Enter') { e.stopPropagation(); go_(); } } }); const go_ = () => { const v = i.value.trim(); if (v) { add(v); } }; return h('div.quick', {}, i, h('button.pill.w', { onclick: go_ }, 'Toevoegen')); };
 const tkOpen = new Set();
 /** Een regel met vinkje, voor een taak of voor de volgende stap van een project. */
+/** De volgende stap van een project wordt een gewone taak zodra Claude hem gaat doen, zodat je kunt volgen hoe ver hij is. */
+const stapTaak = (p) => ({ id: uid(), title: p.next, area: p.group === 'bedrijf' ? 'nexkern' : 'content', done: false, project: p.id });
+const doeSheet = (t, re, p) => doeVraag({ t, naam: (p || projOf(t))?.name, start: p && (() => { S.tasks.unshift(t); put('projects', p.id, { next: '', status: p.status === 'jij' ? 'bezig' : p.status }); save('projects'); }), hub, put, save, re, mic: micFor, plain, linkClaude });
 const todoRow = ({ t, p }, i, re, name = true, ...more) => {
-  const q = t ? projOf(t) : p;
+  const q = t ? projOf(t) : p, st = t && doeStand(S, t);
   return h('div.task.rise', { class: t?.done ? 'done' : '', style: `--d:${i}`, onclick: () => (t ? editTask(t) : editProject(p)) },
     t ? tick(t, 'tasks', re) : h('button.ck', { 'aria-label': p.next, onclick: (e) => { e.stopPropagation(); e.currentTarget.classList.add('on'); setTimeout(() => stepDone(p), 250); } }, icon('check')),
-    h('div.grow', {}, h('div.t', { style: 'font-weight:570' }, t ? shortTask(t) : p.next), name && q && h('div.dim', { style: 'font-size:.76rem' }, q.name)), t && previewTag(t), t?.due && h('span.tag', { style: !t.done && t.due < TODAY() ? 'background:#e5304a' : '' }, dayName(t.due)), ...more);
+    h('div.grow', {}, h('div.t', { style: 'font-weight:570' }, t ? shortTask(t) : p.next), name && q && h('div.dim', { style: 'font-size:.76rem' }, q.name), doeRegel(st)), t && previewTag(t), st?.k === 'af' && h('button.pill.sm.w', { onclick: (e) => { e.stopPropagation(); put('tasks', t.id, { done: true }); save('tasks'); re(); } }, 'Klopt'), st?.k === 'vraag' && h('button.pill.sm.w', { onclick: (e) => { e.stopPropagation(); go('voorbeelden'); } }, 'Antwoord'), page === 'taken' && doeKnop(t || { title: p.next }, () => (t ? doeSheet(t, re) : doeSheet(stapTaak(p), re, p)), PHONE), t?.due && h('span.tag', { style: !t.done && t.due < TODAY() ? 'background:#e5304a' : '' }, dayName(t.due)), ...more);
 };
 function taken() {
   const re = () => refresh('taken'), first = firstUp(3), d0 = { n: 1 };
@@ -633,7 +638,7 @@ function youtubePage() {
   const st = (l, n, s, f) => h('div', {}, h('div.dim', { style: 'font-size:.76rem;font-weight:560' }, l), big(n, f), h('div.dim.cut', { style: 'font-size:.74rem', title: s }, s));
   const list = ytSort === 'nieuw' ? v : v.slice().sort((a, b) => b.views - a.views);
   if (!v.length) return { body: empty('youtube-logo', 'Nog geen gegevens', 'Controleer je internetverbinding of het kanaal in Instellingen.') };
-  return { tools: [h('button.pill', { onclick: () => web('https://studio.youtube.com') }, 'YouTube Studio', icon('arrow-up-right')), h('button.rb', { 'aria-label': 'Vernieuwen', title: 'Vernieuwen', onclick: async () => { await pull(true); toast('Bijgewerkt'); } }, icon('arrow-clockwise'))], body: [
+  return { tools: [h('button.pill', { onclick: () => web('https://studio.youtube.com') }, 'YouTube Studio', icon('arrow-up-right')), h('button.rb', { 'aria-label': 'Vernieuwen', title: 'Vernieuwen', onclick: async () => { await pull(true); toast('Bijgewerkt'); } }, icon('arrow-clockwise'))], body: [videoKaart({ S, hub, PHONE, plain, rerender: () => refresh('youtube') }),
     h('div.card.strip.pop', {}, st('Abonnees', Y.subs || 0, set.youtubeName), st('Weergaven', tot, `laatste ${v.length} video's`), st('Gemiddeld', tot / v.length, 'per video'), st('Beste video', best.views, best.title), st('Likes', likes, `${((likes / tot) * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 })}% van de weergaven`)),
     h('div.card.pop', { style: '--d:1;margin-top:.75rem;height:21rem;display:flex;flex-direction:column' }, h('div.row', {}, h('h3.grow', {}, 'Weergaven per video'), h('span.faint', { style: 'font-size:.74rem' }, `Totaal per video, bijgewerkt ${ago(Y.at)}`)), h('div', { style: 'height:.6rem' }), lineChart(v.slice().reverse().map((x) => ({ label: dateNL(x.published), value: x.views, title: x.title, sub: `${nf(x.views)} weergaven, ${nf(x.likes)} likes`, id: x.id })), { color: '#ff5f9e', onpick: (x) => web('https://www.youtube.com/watch?v=' + x.id) })),
     h('div.card.pop', { style: '--d:2;margin-top:.75rem' }, h('div.row', { style: 'margin-bottom:.6rem' }, h('h3.grow', {}, "Video's"), segment([['nieuw', 'Nieuwste'], ['best', 'Meest bekeken']], ytSort, (s) => { ytSort = s; render(undefined, false); })), list.map((x) => h('button.vid', { onclick: () => web('https://www.youtube.com/watch?v=' + x.id) }, h('img', { src: `https://i.ytimg.com/vi/${x.id}/mqdefault.jpg`, alt: '', loading: 'lazy', onerror: (e) => (e.target.style.opacity = 0) }), h('div.grow', {}, h('div', { style: 'font-weight:600' }, x.title), h('div.dim', { style: 'font-size:.77rem' }, ago(x.published))), h('div', { style: 'text-align:right;padding-right:.6rem' }, h('div.num', { style: 'font-weight:650;font-size:1.05rem' }, nf(x.views)), h('div.dim', { style: 'font-size:.74rem' }, `${nf(x.likes)} likes`)))))] };
@@ -1200,9 +1205,10 @@ function openPreview(id) {
   }
   async function judge(state) {
     await heard(); const v = ver(); if (!v) return closeLayer(); Object.assign(v, { state, comment: draft.trim(), decidedAt: Date.now(), told: false }); no = false; save('previews'); re(); paint();
+    const zelf = taskFor(get() || {}); if (state === 'ja' && zelf?.claude && !zelf.done) { put('tasks', zelf.id, { done: true }); save('tasks'); re(); }
     const r = await tell(), t = taskFor(get() || {}), name = state === 'ja' ? 'Goedgekeurd' : 'Afgekeurd';
     if (r !== true) return toast(r === 'los' ? `${name} en bewaard. Claude is nog niet gekoppeld.` : `${name} en bewaard. ${r}`, r === 'los' && { label: 'Koppelen', run: linkClaude });
-    toast(state === 'ja' ? 'Goedgekeurd, Claude weet het' : 'Afgekeurd, Claude maakt een nieuwe versie', state === 'ja' && t && !t.done && { label: 'Taak afvinken', run: () => { put('tasks', t.id, { done: true }); save('tasks'); re(); } });
+    toast(state === 'ja' ? (zelf?.claude ? 'Goedgekeurd, en de taak is van je lijst' : 'Goedgekeurd, Claude weet het') : 'Afgekeurd, Claude maakt een nieuwe versie', state === 'ja' && t && !t.done && { label: 'Taak afvinken', run: () => { put('tasks', t.id, { done: true }); save('tasks'); re(); } });
   }
   function paint() {
     const p = get(), v = ver(); if (!v) return closeLayer(); const newest = last(p).id === vid, t = taskFor(p);
