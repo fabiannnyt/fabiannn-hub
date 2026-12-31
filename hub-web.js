@@ -1,10 +1,10 @@
 // Geeft de iPhone-versie dezelfde functies als de app op de pc. Gegevens staan op de telefoon en lopen via sync.js gelijk.
-import { Cloud, pick, servers } from './ui/sync.js';
+import { Cloud, pick, servers, nummer } from './ui/sync.js';
 
 const K = (n) => 'hub:' + n;
 const get = (n) => { try { return JSON.parse(localStorage.getItem(K(n))); } catch { return null; } };
 const put = (n, v) => { try { localStorage.setItem(K(n), JSON.stringify(v)); } catch { /* vol geheugen: de pc heeft alles nog */ } };
-const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses', 'money', 'shelf', 'asks', 'previews', 'clipnotes', 'videos'];
+const BOTH = ['ideas', 'tasks', 'events', 'projects', 'nexkern', 'settings', 'wants', 'analyses', 'money', 'shelf', 'asks', 'previews', 'clipnotes', 'videos', 'facturen'];
 const TAKE = ['cache', 'live', 'streams', 'twitch', 'files', 'history', 'mail', 'stage', 'clips', 'tiktok', 'werk', 'knoppen', 'claude'];
 let onData = () => {}, onState = () => {}, timer = null, fast = 0;
 
@@ -168,7 +168,13 @@ globalThis.hub = {
   cloud: { state: async () => info(), stop: async () => { await push.stop().catch(() => {}); await cloud.logout(); forget(); for (const n of ['voorbeelden', 'clips', 'clipfotos', 'tiktok']) await globalThis.caches?.delete(n); location.reload(); return new Promise(() => {}); }, onChange: (f) => (onState = f) },
   // Op de telefoon alleen afzender en onderwerp. De tekst blijft op de pc.
   wens: async (body) => (await cloud.call('/functions/v1/wens', { method: 'POST', token: await cloud.token(), body })).json(),
-  server: (op, a) => servers(cloud, op, a),
+  server: (op, a) => servers(cloud, op, a), nummer: (v) => nummer(cloud, v),
+  /** Een PDF naar het deelmenu van de iPhone, bijvoorbeeld naar Mail of Bestanden. */
+  async pdf({ naam, bytes }) {
+    const f = new File([bytes], naam, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === 'AbortError') return false; throw new Error('Delen lukte niet. Tik nog eens.'); } }
+    const u = URL.createObjectURL(f); Object.assign(document.createElement('a'), { href: u, download: naam }).click(); setTimeout(() => URL.revokeObjectURL(u), 60e3); return true;
+  },
   mail: { state: async () => ({ on: false, items: [], ...get('mail'), email: '', error: '' }), onChange: () => {}, onAuth: () => {} },
   youtube: no, twitch: no, details: no, notify: no, win: no, capture: no, autostart: no, shortcut: no, open: no, reveal: no, text: no, link: no, unlink: no, pickBackdrop: no, pickCsv: () => new Promise((ok, bad) => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.csv,.txt,.tab,text/csv'; i.onchange = () => { const f = i.files[0]; if (!f) return ok(null); if (f.size > 5e6) return bad(new Error('Dit bestand is te groot')); f.text().then(ok, bad); }; i.oncancel = () => ok(null); i.click(); }), dragOut: no, pickFiles: async () => [], relOf: async () => [], missing: async () => [], shelfIdeas: no, pickRoot: no,
 };

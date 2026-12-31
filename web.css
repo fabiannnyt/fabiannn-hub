@@ -92,3 +92,9 @@ select.in{padding:.7rem .3rem .7rem .75rem;width:8.3rem}
 .rlinks{gap:.6rem}.beeld{order:-1;width:100%}.strs{height:auto;min-height:100%}
 .sheet.bdgroot{inset:auto 0 0;margin:0;padding-bottom:env(safe-area-inset-bottom)}
 .strm{padding:.7rem 1rem;gap:.4rem 1rem;flex-wrap:nowrap}.strm>.grow{flex:1 1 auto;min-width:0}.strm>.grow>.dim{display:none}.svn .big{font-size:1.5rem}.svs{margin:0;gap:.7rem}.beeld{cursor:auto}.snel.nu{margin:0}
+.akcv{max-height:42dvh}.akvak{grid-template-columns:1fr}
+/* Nexkern op de telefoon */
+.nkstart{flex-wrap:wrap;gap:1rem}.nkring{width:4.2rem;height:4.2rem}.nkstart>.grow{flex:1 1 60%}.nkchips .ok{display:none}.nkkn{flex-direction:row;width:100%}.nkkn .pill{flex:1;justify-content:center}.nkbeurt{grid-template-columns:1fr}.nkstrip{grid-template-columns:1fr 1fr!important;row-gap:1rem}.nkstrip>div:nth-child(3){border-left:0;padding-left:0}.nkklaar{flex-wrap:wrap}.nkgeld{min-width:0}.nkkop .seg{width:100%}.nkkop .seg button{flex:1;padding:.45rem .4rem}
+.sheet.look.nkdoc .lmain{display:none}.sheet.look.nkdoc.blad .lmain{display:flex;flex:1;min-height:0}.nkdoc.blad .body,.nkdoc.blad footer{display:none}.nkdoc .body{flex:1}.nkwissel{padding:0 1.2rem .5rem;order:0}.nkwissel .seg button{flex:1}.nkvel{padding:.9rem}.nkdoc footer{order:3}.nkbericht footer .pill{padding:0 .95rem}
+
+.nkregel{flex-wrap:wrap;row-gap:.35rem}.nkregel>.grow{flex:1 1 calc(100% - 4rem)}.nkregel>.nkgeld{margin-left:auto}

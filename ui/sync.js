@@ -130,3 +130,10 @@ export async function servers(cloud, op, a = {}) {
   if (op === 'weg') { await cloud.call(`${T}hub_servers?id=eq.${id(a.id)}`, { method: 'DELETE', token, headers: { Prefer: 'return=minimal' } }); return true; }
   throw new Error('Onbekend');
 }
+
+/** Vraagt de server om een nummer. Vraag je het nog eens voor hetzelfde document, dan komt hetzelfde nummer terug. */
+export async function nummer(cloud, { reeks, doc, inhoud }) {
+  if (!cloud?.session) throw new Error('Log eerst in bij iPhone in de instellingen. Nummers komen van de server, zodat ze nooit dubbel zijn.');
+  try { const r = await (await cloud.call('/rest/v1/rpc/hub_nummer', { method: 'POST', token: await cloud.token(), body: { p_reeks: reeks, p_doc: doc, p_inhoud: inhoud } })).json(); if (!r?.nr || !r.inhoud) throw new Error('Een nummer krijgen lukte niet'); return r; }
+  catch (e) { if (!e.status && /fetch|net::|Timeout|abort|Load failed/i.test(e.name + e.message)) throw new Error('Je hebt internet nodig om een nummer te krijgen. Er is niets veranderd.'); throw e; }
+}

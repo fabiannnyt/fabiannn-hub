@@ -1,5 +1,6 @@
 // Inspreken in een tekstvak. Op de pc schrijft de hub zelf uit, op de iPhone doet Safari dat.
 import { toast } from './core.js';
+import { verbeter, kijkNa } from './woorden.js';
 const PHONE = !globalThis.hub?.ears, Web = PHONE && (globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition);
 export const canHear = !PHONE || !!Web;
 let now = null, off = null;
@@ -9,7 +10,7 @@ export function hear(box, btn, changed = () => {}) {
   if (now) { const same = now.box === box; now.stop(); if (same) return; }
   const before = box.value.slice(0, box.selectionStart ?? box.value.length), after = box.value.slice(before.length), gap = before && !/\s$/.test(before) ? ' ' : '';
   const put = (t) => {
-    const mid = t && before ? gap + t : t; box.value = before + mid + (mid && after && !/^\s/.test(after) ? ' ' : '') + after;
+    t = verbeter(t); const mid = t && before ? gap + t : t; box.value = before + mid + (mid && after && !/^\s/.test(after) ? ' ' : '') + after;
     const at = before.length + mid.length; if (document.activeElement === box) box.setSelectionRange(at, at); box.scrollTop = box.scrollHeight; changed();
   };
   now = (PHONE ? phone : pc)(box, btn, put); return now;
@@ -60,3 +61,4 @@ function phone(box, btn, put) {
   return me;
 }
 if (!PHONE) hub.ears.onText((m) => off?.(m));
+else { const na = (b) => { if (b?.matches?.('textarea:not(.nktekst)') && now?.box !== b) kijkNa(b); }; document.addEventListener('focusout', (e) => na(e.target), true); document.addEventListener('click', (e) => e.target.closest?.('button') && na(document.activeElement), true); }
