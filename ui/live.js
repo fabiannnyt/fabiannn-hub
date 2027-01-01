@@ -70,7 +70,7 @@ export class Live {
     box.onscroll = () => { if (this.atEnd()) this.more.hidden = true; }; requestAnimationFrame(() => (box.scrollTop = box.scrollHeight)); return [box, this.more];
   }
   alertPane(none) { return (this.alertBox = h('div.cl', { 'aria-label': 'Alerts' }, this.alerts.length ? this.alerts.map((a) => this.card(a)) : none)); }
-  open() { return this.alerts.filter((a) => !a.done).length; }
+  open() { const nu = Date.now(); return this.alerts.filter((a) => !a.done && nu - a.at < 2 * 36e5).length; }
   /** Alles afvinken, bijvoorbeeld voor een nieuwe stream. */
   clear() { this.alerts = []; this.cut = localStorage.stageCut = Date.now(); this.keep(); }
 }
