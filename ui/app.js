@@ -1146,21 +1146,23 @@ function openPreview(id) {
   }
   async function tell() {
     const p = get(), v = ver(), t = taskFor(p); try {
-      await hub.wens({ op: 'send', text: `Oordeel over een voorbeeld in de hub. Voorbeeld "${p.title}" (id ${p.id}), versie ${v.id.slice(1)}: ${v.state === 'ja' ? 'GOEDGEKEURD' : 'AFGEKEURD'}.${v.comment ? `\nOpmerking: ${v.comment}` : ''}${t ? `\nTaak: ${t.title} (id ${t.id})` : ''}\n${v.state === 'ja' ? 'Dit geldt alleen voor dit voorbeeld. Ga verder met het werk waar het bij hoort.' : 'Maak een nieuwe versie bij hetzelfde voorbeeld. Zie de notitie over voorbeelden in het projectgeheugen.'}` });
-      const now = ver(); if (now) { now.told = true; save('previews'); } if (side.isConnected) paint(); return true;
+      // Een nee zonder opmerking is gewoon nee: daar start niets voor. Alleen als Claude eerder een ja kreeg, moet hij weten dat hij stopt.
+      if (v.state === 'nee' && !v.comment) { if (v.eerderJa) await hub.wens({ op: 'send', text: `Goedkeuring ingetrokken in de hub. Voorbeeld "${p.title}" (id ${p.id}), versie ${v.id.slice(1)}. Ga er niet mee door en maak geen nieuwe versie. Stel geen vragen en stuur geen bericht.` }); }
+      else await hub.wens({ op: 'send', text: `Oordeel over een voorbeeld in de hub. Voorbeeld "${p.title}" (id ${p.id}), versie ${v.id.slice(1)}: ${v.state === 'ja' ? 'GOEDGEKEURD' : 'AFGEKEURD'}.${v.comment ? `\nOpmerking: ${v.comment}` : ''}${t ? `\nTaak: ${t.title} (id ${t.id})` : ''}\n${v.state === 'ja' ? 'Dit geldt alleen voor dit voorbeeld. Ga verder met het werk waar het bij hoort.' : 'Maak een nieuwe versie bij hetzelfde voorbeeld. Zie de notitie over voorbeelden in het projectgeheugen.'}` });
+      const now = ver(); if (now) { now.told = true; now.eerderJa = now.state === 'ja'; save('previews'); } if (side.isConnected) paint(); return true;
     } catch (e) { return /Koppel Claude/.test(e.message) ? 'los' : plain(e); }
   }
   async function judge(state) {
-    await heard(); const v = ver(); if (!v) return closeLayer(); Object.assign(v, { state, comment: draft.trim(), decidedAt: Date.now(), told: false }); no = false; save('previews'); re(); paint();
+    await heard(); const v = ver(); if (!v) return closeLayer(); if (v.state === 'ja' && v.told) v.eerderJa = true; Object.assign(v, { state, comment: draft.trim(), decidedAt: Date.now(), told: false }); no = false; save('previews'); re(); paint();
     const zelf = taskFor(get() || {}); if (state === 'ja' && zelf?.claude && !zelf.done) { put('tasks', zelf.id, { done: true }); save('tasks'); re(); }
     const r = await tell(), t = taskFor(get() || {}), name = state === 'ja' ? 'Goedgekeurd' : 'Afgekeurd';
     if (r !== true) return toast(r === 'los' ? `${name} en bewaard. Claude is nog niet gekoppeld.` : `${name} en bewaard. ${r}`, r === 'los' && { label: 'Koppelen', run: linkClaude });
-    toast(state === 'ja' ? (zelf?.claude ? 'Goedgekeurd, en de taak is van je lijst' : 'Goedgekeurd, Claude weet het') : 'Afgekeurd, Claude maakt een nieuwe versie', state === 'ja' && t && !t.done && { label: 'Taak afvinken', run: () => { put('tasks', t.id, { done: true }); save('tasks'); re(); } });
+    toast(state === 'ja' ? (zelf?.claude ? 'Goedgekeurd, en de taak is van je lijst' : 'Goedgekeurd, Claude weet het') : ver()?.comment ? 'Afgekeurd, Claude maakt een nieuwe versie' : 'Afgekeurd, hier gebeurt niets meer mee', state === 'ja' && t && !t.done && { label: 'Taak afvinken', run: () => { put('tasks', t.id, { done: true }); save('tasks'); re(); } });
   }
   function paint() {
     const p = get(), v = ver(); if (!v) return closeLayer(); const newest = last(p).id === vid, t = taskFor(p);
     const pick = h('select.in', { 'aria-label': 'Hoort bij taak', onchange: (e) => { get().task = e.target.value; save('previews'); re(); } }, h('option', { value: '' }, 'Geen taak'), S.tasks.filter((x) => !hid(x) && (!x.done || x.id === p.task)).map((x) => h('option', { value: x.id }, x.title))); pick.value = t ? p.task : '';
-    const box = h('textarea.in', { rows: 3, placeholder: no ? 'Wat moet er anders?' : 'Bijvoorbeeld je keuze, of wat er anders moet', 'aria-label': 'Opmerking voor Claude', oninput: () => (draft = box.value) }); box.value = draft;
+    const box = h('textarea.in', { rows: 3, placeholder: no ? 'Wat moet er anders? Laat leeg als je het gewoon niet wilt.' : 'Bijvoorbeeld je keuze, of wat er anders moet', 'aria-label': 'Opmerking voor Claude', oninput: () => (draft = box.value) }); box.value = draft;
     side.replaceChildren(...[
       p.versions.length > 1 && h('div.f', {}, h('label', {}, 'Versie'), h('div.opts', {}, [...p.versions].reverse().map((x) => h('button', { class: x.id === vid ? 'on' : '', onclick: () => { vid = x.id; no = false; draft = ''; paint(); draw(); } }, x.id.slice(1))))),
       h('div.row', {}, judged(v, !newest), h('span.dim', { style: 'font-size:.78rem' }, ago(v.at))),
